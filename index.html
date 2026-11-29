@@ -12,6 +12,8 @@
   <script src="/app.js?v=flashcards-sync-1" defer></script>
   <link rel="stylesheet" href="/intro.css?v=1">
   <script src="/intro.js?v=1" defer></script>
+  <link rel="stylesheet" href="/pages.css?v=1">
+  <script src="/pages.js?v=1" defer></script>
 </head>
 <body class="auth-required">
   <div class="intro-screen" id="introScreen" aria-label="Cognify introduction">
@@ -328,11 +330,42 @@
     <div id="accountSignedOut">
       <p class="account-intro" id="accountIntro">Save your name and learning preferences so Cognify feels like yours.</p>
       <form id="accountForm" class="settings-form">
-        <div id="signupFields"><label for="signupName">Your name</label><input id="signupName" name="name" maxlength="40" autocomplete="name" placeholder="What should we call you?"><label for="signupLevel">How should your tutor explain things?</label><select id="signupLevel" name="level"><option value="simple">Keep it simple and clear</option><option value="balanced">A little detail, please</option><option value="deep">Go deeper into the details</option></select></div>
-        <label for="accountEmail">Email address</label><input id="accountEmail" name="email" type="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254" autocomplete="email" required placeholder="you@example.com"><small class="account-email-hint" id="accountEmailHint">Use an inbox you can access; you’ll need to verify it to finish creating your profile.</small>
-        <label for="accountPassword">Password</label><input id="accountPassword" name="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required placeholder="At least 10 characters">
-        <p class="account-error" id="accountError" role="alert" hidden></p>
-        <button class="modal-primary" id="accountSubmit" type="submit">Create my profile</button>
+        
+<div id="signupFields">
+  <label for="signupName">Your name</label>
+  <input
+    id="signupName"
+    name="name"
+    maxlength="40"
+    autocomplete="name"
+    placeholder="What should we call you?"
+  >
+
+  <label for="signupAccountType">Choose your account type</label>
+  <select id="signupAccountType" name="accountType">
+    <option value="individual">Individual learner</option>
+    <option value="school_admin">School administrator</option>
+  </select>
+
+  <label for="signupLevel">How should your tutor explain things?</label>
+  <select id="signupLevel" name="level">
+    <option value="simple">Keep it simple and clear</option>
+    <option value="balanced">A little detail, please</option>
+    <option value="deep">Go deeper into the details</option>
+  </select>
+</div>
+
+<label for="accountEmail">Email address</label>
+<input id="accountEmail" name="email" type="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254" autocomplete="email" required placeholder="you@example.com">
+<small class="account-email-hint" id="accountEmailHint">Use an inbox you can access; you’ll need to verify it to finish creating your profile.</small>
+
+<label for="accountPassword">Password</label>
+<input id="accountPassword" name="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required placeholder="At least 10 characters">
+
+<p class="account-error" id="accountError" role="alert" hidden></p>
+<button class="modal-primary" id="accountSubmit" type="submit">Create my profile</button>
+
+
       </form>
       <div class="google-sign-in">
         <div class="account-divider"><span>or</span></div>

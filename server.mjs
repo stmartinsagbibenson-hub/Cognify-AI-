@@ -1,4 +1,4 @@
-﻿import "./env.mjs";
+import "./env.mjs";
 import { host, parsedAppUrl, port, trustProxy } from "./config.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import { db, getSetting, setSetting } from "./database.mjs";
 import { createPaymentProvider } from "./payment-provider.mjs";
 import { createEmailProvider } from "./email-provider.mjs";
+import { handleExtraAuth, extraAuthStatus } from "./auth-extras.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = port;
@@ -39,7 +40,9 @@ const publicFiles = new Map([
   ["/favicon.svg", ["favicon.svg", "image/svg+xml"]],
   ["/intro.css", ["intro.css", "text/css; charset=utf-8"]],
   ["/intro.js", ["intro.js", "text/javascript; charset=utf-8"]],
-  ["/cognify-intro.mp4", ["cognify-intro.mp4", "video/mp4"]]
+  ["/cognify-intro.mp4", ["cognify-intro.mp4", "video/mp4"]],
+  ["/pages.css", ["pages.css", "text/css; charset=utf-8"]],
+  ["/pages.js", ["pages.js", "text/javascript; charset=utf-8"]]
 ]);
 const rateLimit = new Map();
 const authAttempts = new Map();
@@ -82,7 +85,7 @@ async function readJson(request, response, maxSize = 65_536) {
   }
 }
 
-const USER_SELECT = "SELECT id,name,email,email_verified AS emailVerified,google_sub AS googleSub,subjects_json AS subjectsJson,level,salt,password_hash AS passwordHash,created_at AS createdAt,current_plan AS currentPlan,usage_used AS usageUsed,usage_period_started_at AS usagePeriodStartedAt,usage_reset_at AS usageResetAt,subscription_status AS subscriptionStatus,subscription_started_at AS subscriptionStartedAt,subscription_expires_at AS subscriptionExpiresAt,provider_customer_id AS providerCustomerId,provider_subscription_id AS providerSubscriptionId,suspended_at AS suspendedAt,suspension_reason AS suspensionReason FROM users";
+const USER_SELECT = "SELECT id,name,email,email_verified AS emailVerified,google_sub AS googleSub,subjects_json AS subjectsJson,level,account_type AS accountType,salt,password_hash AS passwordHash,must_change_password AS mustChangePassword,created_at AS createdAt,current_plan AS currentPlan,usage_used AS usageUsed,usage_period_started_at AS usagePeriodStartedAt,usage_reset_at AS usageResetAt,subscription_status AS subscriptionStatus,subscription_started_at AS subscriptionStartedAt,subscription_expires_at AS subscriptionExpiresAt,provider_customer_id AS providerCustomerId,provider_subscription_id AS providerSubscriptionId,suspended_at AS suspendedAt,suspension_reason AS suspensionReason FROM users";
 function getUserById(id) { return db.prepare(USER_SELECT + " WHERE id = ?").get(id) || null; }
 function getUserByEmail(email) { return db.prepare(USER_SELECT + " WHERE email = ? COLLATE NOCASE").get(email) || null; }
 function getUserByGoogleSub(subject) { return db.prepare(USER_SELECT + " WHERE google_sub = ?").get(subject) || null; }
@@ -119,25 +122,28 @@ function updateAllExpiredSubscriptions() {
   const ids = db.prepare("SELECT id FROM users WHERE current_plan='premium' AND subscription_expires_at IS NOT NULL AND subscription_expires_at<=?").all(now);
   for (const row of ids) updateExpiredSubscription(row.id);
 }
-function billingSummary(userId) {
+function billingSummary(userId) { 
   updateExpiredSubscription(userId);
   const user = getUserById(userId);
   if (!user) return null;
   const limit = freeUsageLimit();
-  const usageUsed = user.currentPlan === "premium"
+  const schoolPremium = hasActiveSchoolPremium(userId);
+  const premiumAccess = user.currentPlan === "premium" || schoolPremium;
+  const usageUsed = premiumAccess
     ? Number(db.prepare("SELECT COUNT(*) AS count FROM usage_records WHERE user_id=? AND status='consumed' AND consumed_at>=?").get(userId, user.usagePeriodStartedAt).count)
     : user.usageUsed;
   const subscription = user.providerSubscriptionId ? db.prepare("SELECT cancel_at_period_end AS cancelAtPeriodEnd FROM subscriptions WHERE provider_subscription_id=?").get(user.providerSubscriptionId) : null;
+  const schoolSubscription = schoolPremium ? db.prepare("SELECT status,started_at AS startedAt,expires_at AS expiresAt,cancel_at_period_end AS cancelAtPeriodEnd FROM school_subscriptions WHERE workspace_id=(SELECT workspace_id FROM school_members WHERE user_id=? AND status='active' LIMIT 1) ORDER BY CASE WHEN status IN ('active','non-renewing','attention') THEN 0 ELSE 1 END,created_at DESC LIMIT 1").get(userId) : null;
   return {
-    plan: user.currentPlan,
+    plan: schoolPremium ? "premium_plus" : user.currentPlan,
     usageUsed,
-    usageLimit: user.currentPlan === "premium" ? null : limit,
-    usageRemaining: user.currentPlan === "premium" ? null : Math.max(0, limit - user.usageUsed),
+    usageLimit: premiumAccess ? null : limit,
+    usageRemaining: premiumAccess ? null : Math.max(0, limit - user.usageUsed),
     usageResetAt: user.usageResetAt,
-    subscriptionStatus: user.subscriptionStatus,
-    subscriptionStartedAt: user.subscriptionStartedAt,
-    subscriptionExpiresAt: user.subscriptionExpiresAt,
-    cancelAtPeriodEnd: Boolean(subscription?.cancelAtPeriodEnd),
+    subscriptionStatus: schoolSubscription?.status || user.subscriptionStatus,
+    subscriptionStartedAt: schoolSubscription?.startedAt || user.subscriptionStartedAt,
+    subscriptionExpiresAt: schoolSubscription?.expiresAt || user.subscriptionExpiresAt,
+    cancelAtPeriodEnd: Boolean(schoolSubscription?.cancelAtPeriodEnd || subscription?.cancelAtPeriodEnd),
     suspended: Boolean(user.suspendedAt),
     suspensionReason: user.suspensionReason || null,
     isAdmin: isAdmin(user)
@@ -145,7 +151,48 @@ function billingSummary(userId) {
 }
 function cleanProfile(user) {
   const current = getUserById(user.id) || user;
-  return { id: current.id, name: current.name, email: current.email, level: current.level, subjects: accountSubjects(current), billing: billingSummary(current.id) };
+
+  const workspace = db.prepare(`
+    SELECT id, school_name AS schoolName
+    FROM school_workspaces
+    WHERE owner_user_id = ?
+    LIMIT 1
+  `).get(current.id);
+
+  const membership = db.prepare(`
+    SELECT
+      m.workspace_id AS workspaceId,
+      w.school_name AS schoolName
+    FROM school_members m
+    JOIN school_workspaces w ON w.id = m.workspace_id
+    WHERE m.user_id = ?
+      AND m.status = 'active'
+    LIMIT 1
+  `).get(current.id);
+
+  return {
+    id: current.id,
+    name: current.name,
+    email: current.email,
+    level: current.level,
+    subjects: accountSubjects(current),
+    mustChangePassword: Boolean(current.mustChangePassword),
+    accountType: user.accountType || "individual",
+    school: workspace
+      ? {
+          role: "admin",
+          workspaceId: workspace.id,
+          schoolName: workspace.schoolName
+        }
+      : membership
+        ? {
+            role: "student",
+            workspaceId: membership.workspaceId,
+            schoolName: membership.schoolName
+          }
+        : null,
+    billing: billingSummary(current.id)
+  };
 }
 function accountSubjects(user) {
   let stored = [];
@@ -520,7 +567,17 @@ async function accountRequest(request, response, action) {
   let user = getUserByEmail(email);
   const isNewAccount = action === "signup";
   if (isNewAccount) {
-    const name = typeof body.name === "string" ? body.name.trim() : "";
+   const name = typeof body.name === "string" ? body.name.trim() : "";
+const accountType = body.accountType === "school_admin"
+  ? "school_admin"
+  : body.accountType === "individual" || !body.accountType
+    ? "individual"
+    : null;
+
+if (!accountType) {
+  send(response, 400, { error: "Choose a valid account type." });
+  return;
+}
     if (!name || name.length > 40) { send(response, 400, { error: "Enter a name that is 1 to 40 characters long." }); return; }
     if (user) { send(response, 409, { error: "That email already has an account. Sign in instead." }); return; }
     if (!emailProvider.configured) { send(response, 503, { error: "Email verification is not configured yet. Please try again later." }); return; }
@@ -534,8 +591,22 @@ async function accountRequest(request, response, action) {
     const verificationExpiresAt = new Date(now.getTime() + 24 * 60 * 60_000).toISOString();
     const userId = randomUUID();
     try {
-      db.prepare("INSERT INTO users(id,name,email,email_verified,email_verification_token_hash,email_verification_expires_at,email_verification_sent_at,level,salt,password_hash,created_at,usage_period_started_at,usage_reset_at) VALUES(?,?,?,0,?,?,?,?,?,?,?,?,?)")
-        .run(userId, name, email, verificationTokenHash, verificationExpiresAt, createdAt, learningLevels.has(body.level) ? body.level : "simple", salt, hash.toString("hex"), createdAt, createdAt, resetAt);
+    db.prepare("INSERT INTO users(id,name,email,email_verified,email_verification_token_hash,email_verification_expires_at,email_verification_sent_at,level,account_type,salt,password_hash,created_at,usage_period_started_at,usage_reset_at) VALUES(?,?,?,0,?,?,?,?,?,?,?,?,?,?)")
+        .run(
+  userId,
+  name,
+  email,
+  verificationTokenHash,
+  verificationExpiresAt,
+  createdAt,
+  learningLevels.has(body.level) ? body.level : "simple",
+  accountType,
+  salt,
+  hash.toString("hex"),
+  createdAt,
+  createdAt,
+  resetAt
+);
     } catch { send(response, 409, { error: "That email already has an account. Sign in instead." }); return; }
     user = getUserById(userId);
     let verificationEmailStatus = "failed";
@@ -562,6 +633,90 @@ async function accountRequest(request, response, action) {
     return;
   }
   send(response, 200, { profile: cleanProfile(user), created: isNewAccount }, { "Set-Cookie": cookie });
+}
+async function changeTemporaryPassword(request, response) {
+  if (!sameOrigin(request)) {
+    send(response, 403, {
+      error: "Please submit this request from Cognify."
+    });
+    return;
+  }
+
+  const user = await signedInUser(request);
+
+  if (!user) {
+    send(response, 401, {
+      error: "Sign in to continue."
+    });
+    return;
+  }
+
+  if (!user.mustChangePassword) {
+    send(response, 400, {
+      error: "A temporary password change is not required."
+    });
+    return;
+  }
+
+  const body = await readJson(request, response);
+
+  if (!body || response.writableEnded) return;
+
+  const newPassword =
+    typeof body.newPassword === "string"
+      ? body.newPassword
+      : "";
+
+  if (newPassword.length < 10 || newPassword.length > 128) {
+    send(response, 400, {
+      error: "Your new password must be between 10 and 128 characters."
+    });
+    return;
+  }
+
+  const currentHash = Buffer.from(user.passwordHash, "hex");
+
+  const suppliedHash = await scrypt(
+    newPassword,
+    user.salt,
+    64,
+    { N: 16384, r: 8, p: 1, maxmem: 32 * 1024 * 1024 }
+  );
+
+  if (
+    currentHash.length === suppliedHash.length &&
+    timingSafeEqual(currentHash, suppliedHash)
+  ) {
+    send(response, 400, {
+      error: "Choose a password different from your temporary password."
+    });
+    return;
+  }
+
+  const salt = randomBytes(16).toString("hex");
+
+  const passwordHash = await scrypt(
+    newPassword,
+    salt,
+    64,
+    { N: 16384, r: 8, p: 1, maxmem: 32 * 1024 * 1024 }
+  );
+
+  db.prepare(`
+    UPDATE users
+    SET salt = ?,
+        password_hash = ?,
+        must_change_password = 0
+    WHERE id = ?
+      AND must_change_password = 1
+  `).run(salt, passwordHash.toString("hex"), user.id);
+
+  const updatedUser = getUserById(user.id);
+
+  send(response, 200, {
+    passwordChanged: true,
+    profile: cleanProfile(updatedUser)
+  });
 }
 
 async function verifyEmail(request, response) {
@@ -688,11 +843,57 @@ async function updateAccountProfile(request, response) {
   send(response, 200, { profile: cleanProfile(getUserById(user.id)) });
 }
 
+const PREMIUM_PLUS_ANNUAL_PRICE_MINOR = 7_500_000;
+function premiumPlusPriceMinor() {
+  return Math.max(7_500_000, Number.parseInt(getSetting("premium_plus_price_minor") || String(PREMIUM_PLUS_ANNUAL_PRICE_MINOR), 10) || PREMIUM_PLUS_ANNUAL_PRICE_MINOR);
+}
+function updateExpiredSchoolSubscriptions() {
+  const now = new Date().toISOString();
+  const expired = db.prepare("SELECT id,workspace_id AS workspaceId FROM school_subscriptions WHERE status IN ('active','non-renewing','attention') AND expires_at IS NOT NULL AND expires_at<=?").all(now);
+  for (const sub of expired) {
+    db.prepare("UPDATE school_subscriptions SET status='expired',updated_at=? WHERE id=?").run(now, sub.id);
+    db.prepare("UPDATE school_workspaces SET status='suspended',updated_at=? WHERE id=? AND status!='cancelled'").run(now, sub.workspaceId);
+  }
+}
+function getOwnedSchoolWorkspace(userId) {
+  return db.prepare("SELECT * FROM school_workspaces WHERE owner_user_id=? LIMIT 1").get(userId) || null;
+}
+function schoolBillingSummary(workspaceId) {
+  updateExpiredSchoolSubscriptions();
+  const workspace = db.prepare("SELECT id,school_name AS schoolName,status,created_at AS createdAt FROM school_workspaces WHERE id=?").get(workspaceId);
+  if (!workspace) return null;
+  const subscription = db.prepare("SELECT status,amount_minor AS amountMinor,currency,started_at AS startedAt,expires_at AS expiresAt,cancel_at_period_end AS cancelAtPeriodEnd FROM school_subscriptions WHERE workspace_id=? ORDER BY created_at DESC LIMIT 1").get(workspaceId) || null;
+  const activeStudents = db.prepare("SELECT COUNT(*) AS count FROM school_members WHERE workspace_id=? AND status='active'").get(workspaceId).count;
+  return { ...workspace, subscription, activeStudents, studentLimit: 50, annualPriceNgn: premiumPlusPriceMinor() / 100 };
+}
+function recordSchoolActivity(userId, activityType, details = {}) {
+  const membership = db.prepare("SELECT m.workspace_id AS workspaceId,w.status AS workspaceStatus FROM school_members m JOIN school_workspaces w ON w.id=m.workspace_id WHERE m.user_id=? AND m.status='active' LIMIT 1").get(userId);
+  if (!membership || membership.workspaceStatus !== 'active') return;
+  const safeDetails = JSON.stringify(details).slice(0, 2000);
+  db.prepare("INSERT INTO school_activity(id,workspace_id,student_user_id,activity_type,details_json,created_at) VALUES(?,?,?,?,?,?)")
+    .run(randomUUID(), membership.workspaceId, userId, String(activityType).slice(0, 60), safeDetails, new Date().toISOString());
+}
+function hasActiveSchoolPremium(userId) {
+  updateExpiredSchoolSubscriptions();
+  return Boolean(db.prepare("SELECT 1 FROM school_members m JOIN school_workspaces w ON w.id=m.workspace_id JOIN school_subscriptions s ON s.workspace_id=w.id WHERE m.user_id=? AND m.status='active' AND w.status='active' AND s.status IN ('active','non-renewing','attention') AND s.expires_at>? LIMIT 1").get(userId,new Date().toISOString()));
+}
+function schoolMemberAccessError(userId) {
+  updateExpiredSchoolSubscriptions();
+  const member = db.prepare("SELECT m.status AS memberStatus,w.status AS workspaceStatus FROM school_members m JOIN school_workspaces w ON w.id=m.workspace_id WHERE m.user_id=? LIMIT 1").get(userId);
+  if (!member) return null;
+  if (member.memberStatus !== 'active') return { status: 403, code: 'school_account_inactive', error: 'Your school account is inactive. Contact your school administrator.' };
+  if (member.workspaceStatus !== 'active') return { status: 403, code: 'school_subscription_inactive', error: 'Your school workspace subscription is not active. Contact your school administrator.' };
+  return null;
+}
+
 function usageAccessError(userId) {
   updateExpiredSubscription(userId);
   const user = getUserById(userId);
   if (!user) return { status: 401, code: "sign_in_required", error: "Sign in to continue." };
   if (user.suspendedAt) return { status: 403, code: "account_suspended", error: user.suspensionReason || "This account is currently paused. Contact Cognify support." };
+  if (user.mustChangePassword) return { status: 403, code: "must_change_password", error: "Change your temporary password before continuing." };
+  const schoolError = schoolMemberAccessError(userId);
+  if (schoolError) return schoolError;
   return null;
 }
 function reserveUsage(userId, feature) {
@@ -704,7 +905,11 @@ function reserveUsage(userId, feature) {
     const current = getUserById(userId);
     if (!current) { db.exec("ROLLBACK"); return { error: { status: 401, code: "sign_in_required", error: "Sign in to continue." } }; }
     if (current.suspendedAt) { db.exec("ROLLBACK"); return { error: { status: 403, code: "account_suspended", error: current.suspensionReason || "This account is currently paused. Contact Cognify support." } }; }
+    if (current.mustChangePassword) { db.exec("ROLLBACK"); return { error: { status: 403, code: "must_change_password", error: "Change your temporary password before continuing." } }; }
+    const schoolError = schoolMemberAccessError(userId);
+    if (schoolError) { db.exec("ROLLBACK"); return { error: schoolError }; }
     let user = current;
+    const schoolPremium = hasActiveSchoolPremium(userId);
     if (Date.parse(user.usageResetAt) <= nowMs) {
       const nextReset = new Date(nowMs + FREE_PERIOD_MS).toISOString();
       db.prepare("UPDATE users SET usage_used=0,usage_period_started_at=?,usage_reset_at=? WHERE id=?").run(now, nextReset, userId);
@@ -714,16 +919,16 @@ function reserveUsage(userId, feature) {
     const stale = db.prepare("SELECT COUNT(*) AS count FROM usage_records WHERE user_id=? AND status='reserved' AND period_started_at=? AND consumed_at<?").get(userId, user.usagePeriodStartedAt, staleCutoff).count;
     if (stale) {
       db.prepare("DELETE FROM usage_records WHERE user_id=? AND status='reserved' AND period_started_at=? AND consumed_at<?").run(userId, user.usagePeriodStartedAt, staleCutoff);
-      if (user.currentPlan === "free") db.prepare("UPDATE users SET usage_used=MAX(0,usage_used-?) WHERE id=?").run(stale, userId);
+      if (user.currentPlan === "free" && !schoolPremium) db.prepare("UPDATE users SET usage_used=MAX(0,usage_used-?) WHERE id=?").run(stale, userId);
       user = getUserById(userId);
     }
-    if (user.currentPlan === "free" && user.usageUsed >= freeUsageLimit()) {
+    if (user.currentPlan === "free" && !schoolPremium && user.usageUsed >= freeUsageLimit()) {
       db.exec("ROLLBACK");
       return { error: { status: 429, code: "usage_limit_reached", error: "You’ve used all of your free AI sessions for this period. Upgrade to Premium for full access.", billing: billingSummary(userId) } };
     }
     const id = randomUUID();
     db.prepare("INSERT INTO usage_records(id,user_id,feature,period_started_at,consumed_at,status) VALUES(?,?,?,?,?,'reserved')").run(id, userId, feature, user.usagePeriodStartedAt, now);
-    if (user.currentPlan === "free") db.prepare("UPDATE users SET usage_used=usage_used+1 WHERE id=?").run(userId);
+    if (user.currentPlan === "free" && !schoolPremium) db.prepare("UPDATE users SET usage_used=usage_used+1 WHERE id=?").run(userId);
     db.exec("COMMIT");
     return { id, billing: billingSummary(userId) };
   } catch (error) {
@@ -732,7 +937,9 @@ function reserveUsage(userId, feature) {
   }
 }
 function finishUsage(id, userId) {
+  const record = db.prepare("SELECT feature FROM usage_records WHERE id=? AND user_id=?").get(id, userId);
   db.prepare("UPDATE usage_records SET status='consumed' WHERE id=? AND user_id=? AND status='reserved'").run(id, userId);
+  if (record?.feature) recordSchoolActivity(userId, record.feature, {});
   return billingSummary(userId);
 }
 function releaseUsage(id, userId) {
@@ -1118,6 +1325,7 @@ async function studyWorkspace(request, response) {
   db.prepare(`INSERT INTO study_workspaces(user_id,custom_tasks_json,done_json,progress_json,updated_at) VALUES(?,?,?,?,?)
     ON CONFLICT(user_id) DO UPDATE SET custom_tasks_json=excluded.custom_tasks_json,done_json=excluded.done_json,progress_json=excluded.progress_json,updated_at=excluded.updated_at`)
     .run(account.id, JSON.stringify(workspace.customTasks), JSON.stringify(workspace.done), JSON.stringify(workspace.progress), updatedAt);
+  recordSchoolActivity(account.id, "study-progress-updated", { activeDays: workspace.progress.activeDays, quizAnswered: workspace.progress.quiz.answered, quizCorrect: workspace.progress.quiz.correct, completedLessons: workspace.progress.completedLessons.length });
   send(response, 200, { saved: true, updatedAt });
 }
 
@@ -1193,7 +1401,8 @@ function pricingInfo() {
     provider: "Paystack", paymentConfigured: paymentProvider.configured,
     paymentMethods: ["Cards (Visa, Mastercard, Verve where enabled)", "Nigerian bank debit where eligible"],
     freeFeatures: ["Study dashboard and planner", "Basic lessons and sample quizzes", String(freeUsageLimit()) + " AI tutor, practice, and flashcard uses every 30 days"],
-    premiumFeatures: ["Unlimited AI tutoring", "AI-generated practice questions and flashcards", "Monthly subscription with self-service cancellation"]
+    premiumFeatures: ["Unlimited AI tutoring", "AI-generated practice questions and flashcards", "Monthly subscription with self-service cancellation"],
+    premiumPlus: { priceNgn: premiumPlusPriceMinor() / 100, interval: "annually", studentLimit: 50, provider: "Paystack", paymentConfigured: paymentProvider.configured, features: ["School-managed student accounts", "Up to 50 active students", "Individual student learning progress", "Admin student and activity dashboard"] }
   };
 }
 function paymentHistory(userId) {
@@ -1217,6 +1426,260 @@ async function ensurePaystackPlan() {
   }
   try { return await planCreation; } finally { planCreation = null; }
 }
+async function ensurePremiumPlusPaystackPlan() {
+  const mode = (process.env.PAYSTACK_MODE || '').toLowerCase();
+  const storedCode = getSetting('premium_plus_paystack_plan_code') || '';
+  const storedMode = getSetting('premium_plus_paystack_plan_mode') || '';
+  if (storedCode && storedMode === mode && ['test','live'].includes(mode)) return storedCode;
+  if (!paymentProvider.configured) throw new Error('Paystack is not configured for this environment.');
+  const amount = premiumPlusPriceMinor();
+  const created = await paymentProvider.createAnnualSchoolPlan(amount);
+  if (!created?.plan_code || Number(created.amount) !== amount || created.currency !== 'NGN') throw new Error('Paystack returned an annual plan with an unexpected amount or currency.');
+  setSetting('premium_plus_paystack_plan_code', created.plan_code);
+  setSetting('premium_plus_paystack_plan_mode', mode);
+  return created.plan_code;
+}
+function annualExpiry(subscription, startedAt) {
+  const candidate = subscription?.next_payment_date || subscription?.expires_at || subscription?.period_end;
+  const parsed = candidate ? Date.parse(candidate) : NaN;
+  if (Number.isFinite(parsed) && parsed > Date.now()) return new Date(parsed).toISOString();
+  const start = Date.parse(startedAt);
+  return new Date((Number.isFinite(start) ? start : Date.now()) + 365 * 24 * 60 * 60_000).toISOString();
+}
+async function createSchoolWorkspace(request, response) {
+  if (!sameOrigin(request)) { send(response, 403, { error: 'Please submit this request from Cognify.' }); return; }
+  const user = await signedInUser(request);
+  if (user.accountType !== "school_admin") {
+  send(response, 403, {
+    error: "Only school administrator accounts can create a school workspace. Create a separate school administrator account to continue."
+  });
+  return;
+}
+  if (!user) { send(response, 401, { error: 'Sign in before creating a school workspace.' }); return; }
+  if (!user.emailVerified) { send(response, 403, { error: 'Verify your email before creating a school workspace.' }); return; }
+  const body = await readJson(request, response);
+  if (!body || response.writableEnded) return;
+  const schoolName = typeof body.schoolName === 'string' ? body.schoolName.trim().replace(/\s+/g, ' ') : '';
+  if (!schoolName || schoolName.length < 2 || schoolName.length > 100) { send(response, 400, { error: 'Enter a school or organisation name between 2 and 100 characters.' }); return; }
+  const existing = getOwnedSchoolWorkspace(user.id);
+  if (existing) { send(response, 409, { error: 'You already own a school workspace.', workspace: schoolBillingSummary(existing.id) }); return; }
+  const now = new Date().toISOString();
+  const id = randomUUID();
+  db.prepare("INSERT INTO school_workspaces(id,owner_user_id,school_name,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)").run(id, user.id, schoolName, now, now);
+  send(response, 201, { workspace: schoolBillingSummary(id) });
+}
+async function startPremiumPlusCheckout(request, response) {
+  if (!sameOrigin(request)) { send(response, 403, { error: 'Please start checkout from Cognify.' }); return; }
+  const user = await signedInUser(request);
+  if (!user) { send(response, 401, { error: 'Sign in before purchasing Premium Plus.' }); return; }
+  const workspace = getOwnedSchoolWorkspace(user.id);
+  if (!workspace) { send(response, 404, { error: 'Create your school workspace before checkout.' }); return; }
+  updateExpiredSchoolSubscriptions();
+  const current = schoolBillingSummary(workspace.id);
+  if (workspace.status === 'active' && current?.subscription && ['active','non-renewing','attention'].includes(current.subscription.status) && Date.parse(current.subscription.expiresAt) > Date.now()) {
+    send(response, 409, { error: 'Premium Plus is already active for this workspace.', workspace: current }); return;
+  }
+  if (!paymentProvider.configured) { send(response, 503, { error: 'Paystack test or live mode is not configured for this environment.' }); return; }
+  let baseUrl;
+  try { baseUrl = new URL(process.env.APP_URL || process.env.PUBLIC_APP_URL || 'http://localhost:' + PORT); }
+  catch { send(response, 500, { error: 'Set APP_URL before opening checkout.' }); return; }
+  if (baseUrl.protocol !== 'https:' && !['localhost','127.0.0.1'].includes(baseUrl.hostname)) { send(response, 500, { error: 'Public APP_URL must use HTTPS.' }); return; }
+  const pending = db.prepare("SELECT id FROM school_payments WHERE workspace_id=? AND status='pending' AND created_at>? LIMIT 1").get(workspace.id, new Date(Date.now()-30*60_000).toISOString());
+  if (pending) { send(response, 409, { error: 'A school checkout is already pending. Finish it or wait 30 minutes.' }); return; }
+  let planCode;
+  try { planCode = await ensurePremiumPlusPaystackPlan(); }
+  catch (error) { console.warn('Premium Plus plan creation failed (' + (error.status || error.name || 'provider error') + ').'); send(response, 502, { error: 'Cognify could not prepare the Premium Plus annual plan.' }); return; }
+  const now = new Date().toISOString();
+  const reference = 'cognify_plus_' + randomUUID().replaceAll('-','');
+  const amount = premiumPlusPriceMinor();
+  const subscriptionId = randomUUID();
+  db.prepare("INSERT INTO school_subscriptions(id,workspace_id,provider,provider_plan_code,status,amount_minor,currency,created_at,updated_at) VALUES(?,?,'paystack',?,'pending',?,'NGN',?,?)").run(subscriptionId, workspace.id, planCode, amount, now, now);
+  db.prepare("INSERT INTO school_payments(id,workspace_id,subscription_id,provider,provider_reference,amount_minor,currency,status,created_at,updated_at) VALUES(?,?,?,'paystack',?,?,'NGN','pending',?,?)").run(randomUUID(), workspace.id, subscriptionId, reference, amount, now, now);
+  const callback = new URL('/payment/success', baseUrl);
+  callback.searchParams.set('reference', reference);
+  try {
+    const checkout = await paymentProvider.initializeSchoolSubscription({ email: user.email, planCode, reference, callbackUrl: callback.toString(), adminUserId: user.id, workspaceId: workspace.id });
+    if (!checkout?.authorization_url) throw new Error('Paystack did not return an authorization URL.');
+    send(response, 200, { authorizationUrl: checkout.authorization_url, reference, amountNgn: amount / 100, interval: 'annually' });
+  } catch (error) {
+    db.prepare("UPDATE school_payments SET status='failed',updated_at=? WHERE provider_reference=? AND status='pending'").run(new Date().toISOString(), reference);
+    console.warn('Premium Plus checkout initialization failed (' + (error.status || error.name || 'provider error') + ').');
+    send(response, 502, { error: 'Cognify could not open Premium Plus checkout.' });
+  }
+}
+async function schoolCheckoutStatus(request, response, reference) {
+  const user = await signedInUser(request);
+  if (!user) { send(response, 401, { error: 'Sign in to verify school payment.' }); return; }
+  const workspace = getOwnedSchoolWorkspace(user.id);
+  if (!workspace) { send(response, 404, { error: 'School workspace not found.' }); return; }
+  if (!/^[A-Za-z0-9_.=-]{8,100}$/.test(reference || '')) { send(response, 400, { error: 'A valid payment reference is required.' }); return; }
+  const payment = db.prepare("SELECT * FROM school_payments WHERE provider_reference=? AND workspace_id=?").get(reference, workspace.id);
+  if (!payment) { send(response, 404, { error: 'That school payment was not found.' }); return; }
+  if (payment.status === 'pending' && paymentProvider.configured) {
+    try {
+      const verified = await paymentProvider.verifyTransaction(reference);
+      if (verified.status === 'success') await applySchoolChargeSuccess({ ...verified, reference });
+      else if (['failed','abandoned'].includes(verified.status)) db.prepare("UPDATE school_payments SET status='failed',verification_status=?,updated_at=? WHERE id=? AND status='pending'").run(verified.status,new Date().toISOString(),payment.id);
+    } catch { /* Payment may still be processing. */ }
+  }
+  const current = db.prepare("SELECT status,verification_status AS verificationStatus FROM school_payments WHERE id=?").get(payment.id);
+  send(response, 200, { ...current, workspace: schoolBillingSummary(workspace.id) });
+}
+async function schoolStatus(request, response) {
+  const user = await signedInUser(request);
+  if (!user) { send(response, 401, { error: 'Sign in to view Premium Plus.' }); return; }
+  const workspace = getOwnedSchoolWorkspace(user.id);
+  if (workspace) { send(response, 200, { role: 'admin', workspace: schoolBillingSummary(workspace.id) }); return; }
+  const member = db.prepare("SELECT w.id AS workspaceId,w.school_name AS schoolName,w.status AS workspaceStatus,m.status AS memberStatus FROM school_members m JOIN school_workspaces w ON w.id=m.workspace_id WHERE m.user_id=? LIMIT 1").get(user.id);
+  if (member) { updateExpiredSchoolSubscriptions(); const refreshed = db.prepare("SELECT status FROM school_workspaces WHERE id=?").get(member.workspaceId); send(response, 200, { role: 'student', school: { ...member, workspaceStatus: refreshed.status } }); return; }
+  send(response, 200, { role: null, workspace: null });
+}
+async function listSchoolStudents(request, response) {
+  const user = await signedInUser(request);
+  if (!user) { send(response, 401, { error: 'Sign in to manage students.' }); return; }
+  const workspace = getOwnedSchoolWorkspace(user.id);
+  if (!workspace) { send(response, 404, { error: 'Create a school workspace first.' }); return; }
+  const students = db.prepare(`SELECT u.id,u.name,u.email,m.status,m.created_at AS joinedAt,m.updated_at AS updatedAt,m.deactivated_at AS deactivatedAt,
+    (SELECT COUNT(*) FROM school_activity a WHERE a.student_user_id=u.id AND a.workspace_id=m.workspace_id) AS activityCount,
+    (SELECT MAX(created_at) FROM school_activity a WHERE a.student_user_id=u.id AND a.workspace_id=m.workspace_id) AS lastActiveAt,
+    sw.progress_json AS progressJson,sw.updated_at AS progressUpdatedAt
+    FROM school_members m JOIN users u ON u.id=m.user_id LEFT JOIN study_workspaces sw ON sw.user_id=u.id WHERE m.workspace_id=? ORDER BY u.name COLLATE NOCASE`).all(workspace.id).map((row)=>{
+      let progress={}; try { progress=JSON.parse(row.progressJson||'{}'); } catch {}
+      const { progressJson, ...student } = row;
+      return { ...student, progress: { activeDays: Number(progress.activeDays||0), quiz: progress.quiz||{answered:0,correct:0}, completedLessons: Array.isArray(progress.completedLessons)?progress.completedLessons.length:0 } };
+    });
+  send(response, 200, { students, workspace: schoolBillingSummary(workspace.id) });
+}
+async function createSchoolStudent(request, response) {
+  if (!sameOrigin(request)) { send(response, 403, { error: 'Please submit this request from Cognify.' }); return; }
+  const admin = await signedInUser(request);
+  if (!admin) { send(response, 401, { error: 'Sign in as the school administrator.' }); return; }
+  const workspace = getOwnedSchoolWorkspace(admin.id);
+  if (!workspace) { send(response, 404, { error: 'School workspace not found.' }); return; }
+  updateExpiredSchoolSubscriptions();
+  const refreshedWorkspace = getOwnedSchoolWorkspace(admin.id);
+  if (refreshedWorkspace.status !== 'active') { send(response, 403, { error: 'Activate or renew Premium Plus before adding students.' }); return; }
+  const body = await readJson(request, response);
+  if (!body || response.writableEnded) return;
+  const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g,' ') : '';
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (!name || name.length > 40 || !isValidEmailAddress(email)) { send(response, 400, { error: 'Enter a student name (1–40 characters) and valid email address.' }); return; }
+  const activeCount = db.prepare("SELECT COUNT(*) AS count FROM school_members WHERE workspace_id=? AND status='active'").get(workspace.id).count;
+  if (activeCount >= 50) { send(response, 409, { error: 'Your Premium Plus workspace has reached its 50 active-student limit.' }); return; }
+  if (getUserByEmail(email)) { send(response, 409, { error: 'That email already belongs to a Cognify account. Use a different email.' }); return; }
+  const now = new Date().toISOString();
+  const userId = randomUUID();
+  const salt = randomBytes(16).toString('hex');
+  const temporaryPassword = randomBytes(9).toString('base64url') + 'aA1!';
+  const hash = await scrypt(temporaryPassword, salt, 64, { N:16384,r:8,p:1,maxmem:32*1024*1024 });
+  const resetAt = new Date(Date.now()+FREE_PERIOD_MS).toISOString();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+db.prepare("INSERT INTO users(id,name,email,email_verified,level,account_type,salt,password_hash,created_at,usage_period_started_at,usage_reset_at,must_change_password) VALUES(?,?,?,1,'simple','school_student',?,?,?,?,?,1)").run(userId,name,email,salt,hash.toString('hex'),now,now,resetAt);    db.prepare("INSERT INTO school_members(id,workspace_id,user_id,added_by,status,created_at,updated_at) VALUES(?,?,?,?,'active',?,?)").run(randomUUID(),workspace.id,userId,admin.id,now,now);
+    db.exec('COMMIT');
+  } catch (error) { db.exec('ROLLBACK'); if (String(error.message).includes('UNIQUE')) { send(response,409,{error:'That email already has a Cognify account.'}); return; } throw error; }
+  send(response, 201, { student: { id:userId,name,email,status:'active' }, temporaryPassword, message:'Give these credentials to the student securely. They must change the temporary password at first sign-in.' });
+}
+async function updateSchoolStudent(request, response, studentId) {
+  if (!sameOrigin(request)) { send(response, 403, { error: 'Please submit this request from Cognify.' }); return; }
+  const admin = await signedInUser(request);
+  if (!admin) { send(response,401,{error:'Sign in as the school administrator.'}); return; }
+  const workspace = getOwnedSchoolWorkspace(admin.id);
+  if (!workspace) { send(response,404,{error:'School workspace not found.'}); return; }
+  const member = db.prepare('SELECT id,status FROM school_members WHERE workspace_id=? AND user_id=?').get(workspace.id,studentId);
+  if (!member) { send(response,404,{error:'Student not found in this workspace.'}); return; }
+  const body = await readJson(request,response);
+  if (!body || response.writableEnded) return;
+  if (!['activate','deactivate'].includes(body.action)) { send(response,400,{error:'Choose activate or deactivate.'}); return; }
+  if (body.action === 'activate') {
+    updateExpiredSchoolSubscriptions();
+    const refreshedWorkspace = getOwnedSchoolWorkspace(admin.id);
+    if (refreshedWorkspace.status !== 'active') { send(response,403,{error:'Renew Premium Plus before activating students.'}); return; }
+    const count = db.prepare("SELECT COUNT(*) AS count FROM school_members WHERE workspace_id=? AND status='active'").get(workspace.id).count;
+    if (member.status !== 'active' && count >= 50) { send(response,409,{error:'The workspace has reached its 50 active-student limit.'}); return; }
+  }
+  const now = new Date().toISOString();
+  db.prepare("UPDATE school_members SET status=?,updated_at=?,deactivated_at=? WHERE id=?").run(body.action==='activate'?'active':'inactive',now,body.action==='activate'?null:now,member.id);
+  send(response,200,{updated:true,students:db.prepare("SELECT COUNT(*) AS count FROM school_members WHERE workspace_id=? AND status='active'").get(workspace.id).count});
+}
+async function removeSchoolStudent(request,response,studentId) {
+  if (!sameOrigin(request)) { send(response,403,{error:'Please submit this request from Cognify.'}); return; }
+  const admin = await signedInUser(request);
+  if (!admin) { send(response,401,{error:'Sign in as the school administrator.'}); return; }
+  const workspace = getOwnedSchoolWorkspace(admin.id);
+  if (!workspace) { send(response,404,{error:'School workspace not found.'}); return; }
+  const removed = db.prepare("DELETE FROM school_members WHERE workspace_id=? AND user_id=?").run(workspace.id,studentId);
+  if (!removed.changes) { send(response,404,{error:'Student not found in this workspace.'}); return; }
+  db.prepare("DELETE FROM sessions WHERE user_id=?").run(studentId);
+  send(response,200,{removed:true,message:'Student removed from this school. Their Cognify account remains available as an individual account.'});
+}
+async function resetSchoolStudentPassword(request,response,studentId) {
+  if (!sameOrigin(request)) { send(response,403,{error:'Please submit this request from Cognify.'}); return; }
+  const admin = await signedInUser(request);
+  if (!admin) { send(response,401,{error:'Sign in as the school administrator.'}); return; }
+  const workspace = getOwnedSchoolWorkspace(admin.id);
+  if (!workspace) { send(response,404,{error:'School workspace not found.'}); return; }
+  const member = db.prepare("SELECT id FROM school_members WHERE workspace_id=? AND user_id=?").get(workspace.id,studentId);
+  if (!member) { send(response,404,{error:'Student not found.'}); return; }
+  const temporaryPassword = randomBytes(9).toString('base64url') + 'aA1!';
+  const salt = randomBytes(16).toString('hex');
+  const hash = await scrypt(temporaryPassword,salt,64,{N:16384,r:8,p:1,maxmem:32*1024*1024});
+  db.prepare('UPDATE users SET salt=?,password_hash=?,must_change_password=1 WHERE id=?').run(salt,hash.toString('hex'),studentId);
+  db.prepare('DELETE FROM sessions WHERE user_id=?').run(studentId);
+  send(response,200,{temporaryPassword,message:'Share this temporary password securely. The student must change it after signing in.'});
+}
+async function schoolActivity(request,response) {
+  const admin = await signedInUser(request);
+  if (!admin) { send(response,401,{error:'Sign in as the school administrator.'}); return; }
+  const workspace = getOwnedSchoolWorkspace(admin.id);
+  if (!workspace) { send(response,404,{error:'School workspace not found.'}); return; }
+  const activity = db.prepare(`SELECT a.id,a.activity_type AS activityType,a.details_json AS details,a.created_at AS createdAt,u.id AS studentId,u.name AS studentName,u.email AS studentEmail
+    FROM school_activity a JOIN users u ON u.id=a.student_user_id WHERE a.workspace_id=? ORDER BY a.created_at DESC LIMIT 200`).all(workspace.id).map((row)=>{ let details={}; try{details=JSON.parse(row.details||'{}')}catch{} return {...row,details}; });
+  send(response,200,{activity,workspace:schoolBillingSummary(workspace.id)});
+}
+async function applySchoolChargeSuccess(data) {
+  const reference = data?.reference;
+  if (typeof reference !== 'string') return false;
+  const payment = db.prepare("SELECT * FROM school_payments WHERE provider_reference=? AND provider='paystack'").get(reference);
+  const verified = data?.status === 'success' && data?.reference === reference && data?.amount !== undefined ? data : await paymentProvider.verifyTransaction(reference);
+  if (verified.status !== 'success' || verified.reference !== reference) throw new Error('Paystack did not confirm the Premium Plus payment.');
+  const subscriptionCode = verified.subscription?.subscription_code || data?.subscription?.subscription_code || data?.subscription_code || null;
+  let subscription = payment?.subscription_id ? db.prepare('SELECT * FROM school_subscriptions WHERE id=?').get(payment.subscription_id) : null;
+  if (!subscription && subscriptionCode) subscription = db.prepare('SELECT * FROM school_subscriptions WHERE provider_subscription_id=?').get(subscriptionCode);
+  if (!payment && !subscription) return false;
+  const workspaceId = payment?.workspace_id || subscription?.workspace_id;
+  const expectedAmount = payment?.amount_minor || subscription?.amount_minor || premiumPlusPriceMinor();
+  if (Number(verified.amount) !== expectedAmount || verified.currency !== 'NGN') {
+    if (payment) db.prepare("UPDATE school_payments SET status='review_required',verification_status='amount_mismatch',updated_at=? WHERE id=?").run(new Date().toISOString(),payment.id);
+    throw new Error('Premium Plus payment amount or currency did not match the expected value.');
+  }
+  const now = new Date().toISOString();
+  const startedAt = verified.paid_at || now;
+  const expiry = annualExpiry(verified.subscription || {},startedAt);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (!subscription) {
+      const id = randomUUID();
+      db.prepare("INSERT INTO school_subscriptions(id,workspace_id,provider,provider_subscription_id,provider_customer_id,provider_plan_code,provider_email_token,status,amount_minor,currency,started_at,expires_at,created_at,updated_at) VALUES(?,?,'paystack',?,?,?,?, 'active',?,'NGN',?,?,?,?)")
+        .run(id,workspaceId,subscriptionCode,verified.customer?.customer_code||null,verified.plan?.plan_code||null,verified.subscription?.email_token||null,expectedAmount,startedAt,expiry,now,now);
+      subscription = db.prepare('SELECT * FROM school_subscriptions WHERE id=?').get(id);
+    } else {
+      db.prepare("UPDATE school_subscriptions SET provider_subscription_id=COALESCE(?,provider_subscription_id),provider_customer_id=COALESCE(?,provider_customer_id),provider_plan_code=COALESCE(?,provider_plan_code),provider_email_token=COALESCE(?,provider_email_token),status='active',started_at=COALESCE(started_at,?),expires_at=?,updated_at=? WHERE id=?")
+        .run(subscriptionCode,verified.customer?.customer_code||null,verified.plan?.plan_code||null,verified.subscription?.email_token||null,startedAt,expiry,now,subscription.id);
+    }
+    if (payment) {
+      db.prepare("UPDATE school_payments SET status='succeeded',provider_transaction_id=?,channel=?,paid_at=?,verification_status='provider_verified',subscription_id=?,updated_at=? WHERE id=?")
+        .run(String(verified.id||''),verified.channel||null,startedAt,subscription.id,now,payment.id);
+    } else {
+      db.prepare("INSERT OR IGNORE INTO school_payments(id,workspace_id,subscription_id,provider,provider_reference,provider_transaction_id,amount_minor,currency,status,channel,paid_at,verification_status,created_at,updated_at) VALUES(?,?,?,'paystack',?,?,?,'NGN','succeeded',?,?,'provider_verified',?,?)")
+        .run(randomUUID(),workspaceId,subscription.id,reference,String(verified.id||''),expectedAmount,verified.channel||null,startedAt,now,now);
+    }
+    db.prepare("UPDATE school_workspaces SET status='active',updated_at=? WHERE id=?").run(now,workspaceId);
+    db.exec('COMMIT');
+  } catch(error) { db.exec('ROLLBACK'); throw error; }
+  return true;
+}
+
 async function startCheckout(request, response) {
   if (!sameOrigin(request)) { send(response, 403, { error: "Please start checkout from Cognify." }); return; }
   const user = await signedInUser(request);
@@ -1334,6 +1797,7 @@ function setSubscriptionPending(data) {
   }
 }
 async function applyChargeSuccess(data) {
+  if (await applySchoolChargeSuccess(data)) return;
   const reference = data?.reference;
   if (typeof reference !== "string") return;
   const payment = db.prepare("SELECT * FROM payments WHERE provider_reference=? AND provider='paystack'").get(reference);
@@ -1399,6 +1863,18 @@ async function applyChargeSuccess(data) {
 }
 function setSubscriptionStatus(data, status, disabled = false) {
   const code = subscriptionCodeFrom(data) || data?.subscription_code;
+  if (code) {
+    const schoolSub = db.prepare("SELECT * FROM school_subscriptions WHERE provider_subscription_id=?").get(code);
+    if (schoolSub) {
+      const now = new Date().toISOString();
+      const payload = subscriptionPayload(data) || data;
+      const expiresAt = payload?.next_payment_date ? new Date(payload.next_payment_date).toISOString() : schoolSub.expires_at;
+      const cancelAtPeriodEnd = status === 'non-renewing' ? 1 : schoolSub.cancel_at_period_end;
+      db.prepare("UPDATE school_subscriptions SET status=?,cancel_at_period_end=?,expires_at=COALESCE(?,expires_at),updated_at=? WHERE id=?").run(status,cancelAtPeriodEnd,expiresAt||null,now,schoolSub.id);
+      if (disabled && (!expiresAt || Date.parse(expiresAt)<=Date.now())) db.prepare("UPDATE school_workspaces SET status='suspended',updated_at=? WHERE id=?").run(now,schoolSub.workspace_id);
+      return;
+    }
+  }
   if (!code) return;
   const subscription = db.prepare("SELECT * FROM subscriptions WHERE provider_subscription_id=?").get(code);
   if (!subscription) return;
@@ -1423,6 +1899,9 @@ async function processPaystackEvent(event) {
   if (event.event === "subscription.disable") return setSubscriptionStatus(data, data.status === "complete" ? "completed" : "cancelled", true);
   if (event.event === "invoice.payment_failed") {
     setSubscriptionStatus(data, "attention");
+    const schoolCode = subscriptionCodeFrom(data) || data?.subscription_code;
+    const schoolSub = schoolCode ? db.prepare("SELECT * FROM school_subscriptions WHERE provider_subscription_id=?").get(schoolCode) : null;
+    if (schoolSub) { db.prepare("UPDATE school_subscriptions SET status='attention',updated_at=? WHERE id=?").run(new Date().toISOString(),schoolSub.id); return; }
     const code = subscriptionCodeFrom(data) || data?.subscription_code;
     const subscription = code ? db.prepare("SELECT * FROM subscriptions WHERE provider_subscription_id=?").get(code) : null;
     const invoice = data.invoice_code || data.invoice?.invoice_code;
@@ -1434,15 +1913,26 @@ async function processPaystackEvent(event) {
     return;
   }
   if (event.event === "charge.failed") {
-    if (data.reference) db.prepare("UPDATE payments SET status='failed',verification_status='provider_failed',updated_at=? WHERE provider_reference=? AND status='pending'").run(new Date().toISOString(), data.reference);
+    if (data.reference) {
+      const now = new Date().toISOString();
+      db.prepare("UPDATE payments SET status='failed',verification_status='provider_failed',updated_at=? WHERE provider_reference=? AND status='pending'").run(now, data.reference);
+      db.prepare("UPDATE school_payments SET status='failed',verification_status='provider_failed',updated_at=? WHERE provider_reference=? AND status='pending'").run(now, data.reference);
+    }
     return;
   }
   if (["refund.processed", "refund.pending", "refund.failed"].includes(event.event)) {
     const reference = data.transaction?.reference || data.reference;
     if (!reference) return;
     const payment = db.prepare("SELECT * FROM payments WHERE provider_reference=?").get(reference);
+    const schoolPayment = db.prepare("SELECT * FROM school_payments WHERE provider_reference=?").get(reference);
     const status = event.event === "refund.processed" ? "refunded" : event.event === "refund.pending" ? "refund_pending" : "succeeded";
-    db.prepare("UPDATE payments SET status=?,updated_at=? WHERE provider_reference=?").run(status, new Date().toISOString(), reference);
+    const now = new Date().toISOString();
+    db.prepare("UPDATE payments SET status=?,updated_at=? WHERE provider_reference=?").run(status, now, reference);
+    db.prepare("UPDATE school_payments SET status=?,updated_at=? WHERE provider_reference=?").run(status, now, reference);
+    if (event.event === "refund.processed" && schoolPayment?.subscription_id) {
+      db.prepare("UPDATE school_subscriptions SET status='refunded',updated_at=? WHERE id=?").run(now,schoolPayment.subscription_id);
+      db.prepare("UPDATE school_workspaces SET status='suspended',updated_at=? WHERE id=?").run(now,schoolPayment.workspace_id);
+    }
     if (event.event === "refund.processed" && payment?.subscription_id) {
       const sub = db.prepare("SELECT * FROM subscriptions WHERE id=?").get(payment.subscription_id);
       if (sub) setSubscriptionStatus({ subscription_code: sub.provider_subscription_id }, "refunded", true);
@@ -1471,7 +1961,10 @@ async function processPendingPaystackWebhooks() {
         const retryAt = new Date(Date.now() + delay).toISOString();
         db.prepare("UPDATE webhook_events SET status='pending',error='processing_failed',next_attempt_at=? WHERE event_key=? AND status='processing'")
           .run(retryAt, item.eventKey);
-        console.error("Paystack webhook event processing failed (" + item.eventType + "; attempt " + attempts + "; " + (error?.name || "Error") + ").");
+       console.error(
+  "Paystack webhook event processing failed:",
+  error?.stack || error?.message || String(error)
+);
       }
     }
   } finally {
@@ -1591,10 +2084,10 @@ async function handleRequest(request, response) {
     return;
   }
   if (pathname === "/api/auth/providers" && request.method === "GET") {
-    send(response, 200, { google: googleOAuthConfigured() });
+    send(response, 200, { google: googleOAuthConfigured(), ...extraAuthStatus() });
     return;
   }
-
+  if (await handleExtraAuth({ request, response, requestUrl, pathname, send, readJson, sameOrigin, authRateAllowed, createSession, getUserById, getUserByEmail, cleanProfile, redirect, requestCookie, publicAppOrigin, FREE_PERIOD_MS })) return;
   if (pathname === "/api/status" && request.method === "GET") {
     send(response, 200, { configured: Boolean(process.env.GROQ_API_KEY), provider: "Groq" });
     return;
@@ -1603,6 +2096,18 @@ async function handleRequest(request, response) {
     send(response, 200, pricingInfo());
     return;
   }
+  if (pathname === "/api/schools/workspace" && request.method === "POST") { await createSchoolWorkspace(request,response); return; }
+  if (pathname === "/api/schools/status" && request.method === "GET") { await schoolStatus(request,response); return; }
+  if (pathname === "/api/schools/checkout" && request.method === "POST") { await startPremiumPlusCheckout(request,response); return; }
+  if (pathname === "/api/schools/checkout-status" && request.method === "GET") { await schoolCheckoutStatus(request,response,requestUrl.searchParams.get("reference")); return; }
+  if (pathname === "/api/schools/students" && request.method === "GET") { await listSchoolStudents(request,response); return; }
+  if (pathname === "/api/schools/students" && request.method === "POST") { await createSchoolStudent(request,response); return; }
+  if (pathname === "/api/schools/activity" && request.method === "GET") { await schoolActivity(request,response); return; }
+  const schoolStudentRemoveMatch = pathname.match(/^\/api\/schools\/students\/([0-9a-f-]{36})$/i);
+  if (schoolStudentRemoveMatch && request.method === "DELETE") { await removeSchoolStudent(request,response,schoolStudentRemoveMatch[1]); return; }
+  const schoolStudentMatch = pathname.match(/^\/api\/schools\/students\/([0-9a-f-]{36})\/(access|reset-password)$/i);
+  if (schoolStudentMatch && request.method === "POST") { if (schoolStudentMatch[2] === "access") await updateSchoolStudent(request,response,schoolStudentMatch[1]); else await resetSchoolStudentPassword(request,response,schoolStudentMatch[1]); return; }
+  if (pathname === "/api/auth/change-temporary-password" && request.method === "POST") { await changeTemporaryPassword(request,response); return; }
   if (pathname === "/api/paystack/webhook" && request.method === "POST") {
     await paystackWebhook(request, response);
     return;
@@ -1732,16 +2237,16 @@ async function handleRequest(request, response) {
       "Content-Length": contents.length
     });
     response.end(request.method === "HEAD" ? undefined : contents);
- } catch (error) {
-  console.error("File read error:", file[0], error.code, error.message);
+  } catch (error) {
+    console.error("File read error:", file[0], error.code, error.message);
 
-  response.writeHead(500, {
-    "Content-Type": "text/plain; charset=utf-8",
-    "Cache-Control": "no-store"
-  });
+    response.writeHead(500, {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store"
+    });
 
-  response.end("App file unavailable");
-}
+    response.end("App file unavailable");
+  }
 }
 
 const server = createServer((request, response) => {

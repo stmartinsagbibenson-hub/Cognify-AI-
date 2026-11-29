@@ -2274,7 +2274,11 @@ byId("accountForm").addEventListener("submit", async (event) => {
   errorRegion.hidden = true;
   try {
     const body = { email: byId("accountEmail").value.trim(), password: byId("accountPassword").value };
-    if (accountMode === "signup") { body.name = byId("signupName").value.trim(); body.level = byId("signupLevel").value; }
+   if (accountMode === "signup") {
+  body.name = byId("signupName").value.trim();
+  body.level = byId("signupLevel").value;
+  body.accountType = byId("signupAccountType").value;
+}
     const response = await fetch(accountMode === "signup" ? "/api/auth/signup" : "/api/auth/login", {
       method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body)
     });

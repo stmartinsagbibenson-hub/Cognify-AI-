@@ -1,0 +1,11 @@
+Cognify Premium Plus backend update
+
+Contains only:
+- server.mjs (updated Premium Plus routes, billing, school membership and access logic)
+- scripts/smoke-test.mjs (adds Premium Plus integration smoke coverage)
+
+Before replacing, back up your current server.mjs and scripts/smoke-test.mjs.
+Do not replace .env, data/, database.mjs, payment-provider.mjs, or any secrets.
+After copying these files into your Cognify project, run:
+  node --check server.mjs
+  npm run smoke

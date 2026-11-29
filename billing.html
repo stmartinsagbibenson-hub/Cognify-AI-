@@ -1,97 +1,850 @@
+
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f7fc">
-  <meta name="description" content="Choose your Cognify plan and manage your subscription.">
-  <title>Cognify plans</title>
+  <meta name="description" content="Cognify plans, subscriptions and school management.">
+  <title>Cognify | Plans & Billing</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/billing.css">
   <script src="/billing.js" defer></script>
 </head>
+
 <body class="billing-body">
+
+  <!-- HEADER -->
   <header class="billing-header">
-    <a class="billing-brand" href="/" aria-label="Cognify home"><span class="billing-logo">✦</span><span>Cognify<span>.</span></span></a>
-    <nav><a href="/pricing" data-nav-pricing>Plans</a><a href="/subscription" data-nav-subscription>My subscription</a><a href="/admin" data-nav-admin hidden>Admin</a></nav>
+    <a class="billing-brand" href="/" aria-label="Cognify home">
+      <span class="billing-logo">✦</span>
+      <span>Cognify<span class="brand-dot">.</span></span>
+    </a>
+
+    <nav class="billing-nav">
+      <a href="/pricing" data-nav-pricing>Plans</a>
+      <a href="/subscription" data-nav-subscription>Membership &amp; Billing</a>
+      <a href="/subscription#schoolWorkspace" data-nav-school hidden>School Workspace</a>
+      <a href="/admin" data-nav-admin hidden>Admin</a>
+    </nav>
+
     <a class="back-link" href="/">← Back to study space</a>
   </header>
 
   <main class="billing-main">
-    <section class="billing-notice" id="billingNotice" role="status" aria-live="polite" hidden></section>
 
+    <!-- GLOBAL NOTICE -->
+    <section
+      class="billing-notice"
+      id="billingNotice"
+      role="status"
+      aria-live="polite"
+      hidden>
+    </section>
+
+    <!-- PAYMENT RESULT -->
     <section class="billing-view" id="paymentPage" hidden>
       <article class="payment-result-card" aria-live="polite">
         <span class="payment-result-icon" id="paymentResultIcon">…</span>
         <span class="billing-eyebrow">SECURE CHECKOUT</span>
+
         <h1 id="paymentResultTitle">Checking your payment</h1>
-        <p id="paymentResultMessage">We’re waiting for Paystack’s signed confirmation before changing your plan.</p>
-        <a class="billing-button billing-button-primary" id="paymentResultAction" href="/subscription" hidden>View my subscription</a>
-        <a class="payment-secondary-link" id="paymentRetryLink" href="/pricing" hidden>Return to plans</a>
+
+        <p id="paymentResultMessage">
+          We're waiting for Paystack's confirmation before changing your plan.
+        </p>
+
+        <a
+          class="billing-button billing-button-primary"
+          id="paymentResultAction"
+          href="/subscription"
+          hidden>
+          View my subscription
+        </a>
+
+        <a
+          class="payment-secondary-link"
+          id="paymentRetryLink"
+          href="/pricing"
+          hidden>
+          Return to plans
+        </a>
       </article>
     </section>
 
+
+    <!-- PRICING PAGE -->
     <section class="billing-view" id="pricingPage" hidden>
-      <div class="billing-intro">
-        <span class="billing-eyebrow">A PLAN THAT FITS YOUR PACE</span>
-        <h1>Make room for more <em>“aha!”</em> moments.</h1>
-        <p>Start for free, then upgrade whenever you’re ready for more one-to-one help.</p>
+
+      <div class="billing-intro pricing-intro">
+        <span class="billing-eyebrow">THE RIGHT PLAN FOR YOUR NEXT CHAPTER</span>
+
+        <h1>
+          Learn without limits.<br>
+          <em>Grow with Cognify.</em>
+        </h1>
+
+        <p>
+          Whether you're learning independently or managing an entire school,
+          there's a Cognify plan for you.
+        </p>
       </div>
+
       <div class="pricing-grid">
-        <article class="price-card">
-          <div class="price-card-top"><div><span class="plan-overline">START HERE</span><h2>Free</h2></div><span class="plan-pill">Always free</span></div>
-          <p class="price-description">A friendly place to build a steady study habit.</p>
-          <div class="price-amount"><strong>₦0</strong><span>forever</span></div>
-          <ul class="feature-list" id="freeFeatureList"><li>Study dashboard and planner</li><li>Basic lessons and sample quizzes</li><li>15 AI sessions every 30 days</li></ul>
-          <a class="billing-button billing-button-light" href="/?signup=1&amp;next=%2Fpricing" id="freePlanButton">Create a free account</a>
+
+        <!-- FREE PLAN -->
+        <article class="price-card" id="individualFreePlanCard">
+          <div class="price-card-top">
+            <div>
+              <span class="plan-overline">YOUR STARTING POINT</span>
+              <h2>Free</h2>
+            </div>
+            <span class="plan-pill">Always free</span>
+          </div>
+
+          <p class="price-description">
+            Build your study habits and explore smarter learning.
+          </p>
+
+          <div class="price-amount">
+            <strong>₦0</strong>
+            <span>forever</span>
+          </div>
+
+          <div class="plan-divider"></div>
+
+          <p class="feature-heading">What's included</p>
+
+          <ul class="feature-list" id="freeFeatureList">
+            <li>Study dashboard and planner</li>
+            <li>Basic lessons and sample quizzes</li>
+            <li>15 AI sessions every 30 days</li>
+          </ul>
+
+          <a
+            class="billing-button billing-button-light"
+            href="/?signup=1&amp;next=%2Fpricing"
+            id="freePlanButton">
+            Create a free account
+          </a>
+
+          <p class="plan-caption">A great place to begin.</p>
         </article>
-        <article class="price-card price-card-premium">
-          <div class="price-card-top"><div><span class="plan-overline">FOR CURIOUS MINDS</span><h2>Premium</h2></div><span class="plan-pill premium-pill">Full access</span></div>
-          <p class="price-description">Keep learning with your personal AI tutor, whenever you need.</p>
-          <div class="price-amount"><strong id="premiumPrice">—</strong><span>/ month</span></div>
-          <ul class="feature-list" id="premiumFeatureList"><li>Unlimited AI tutoring</li><li>AI-generated practice questions and flashcards</li><li>Secure monthly subscription</li><li>Cancel any time</li></ul>
-          <button class="billing-button billing-button-primary" id="upgradeButton" type="button">Upgrade to Premium <span aria-hidden="true">↗</span></button>
-          <p class="secure-note">Secure checkout by Paystack · card and eligible Nigerian bank debit</p>
+
+
+        <!-- PREMIUM PLAN -->
+        <article class="price-card price-card-premium" id="individualPremiumPlanCard">
+          <div class="premium-glow"></div>
+
+          <div class="price-card-top">
+            <div>
+              <span class="plan-overline">FOR SERIOUS LEARNERS</span>
+              <h2>Premium</h2>
+            </div>
+            <span class="plan-pill premium-pill">Full access</span>
+          </div>
+
+          <p class="price-description">
+            Your personal AI tutor, ready whenever you need help.
+          </p>
+
+          <div class="price-amount">
+            <strong id="premiumPrice">—</strong>
+            <span>/ month</span>
+          </div>
+
+          <div class="plan-divider"></div>
+
+          <p class="feature-heading">Everything you need</p>
+
+          <ul class="feature-list" id="premiumFeatureList">
+            <li>Unlimited AI tutoring</li>
+            <li>AI-generated practice questions</li>
+            <li>Smart flashcards</li>
+            <li>Secure monthly subscription</li>
+            <li>Cancel any time</li>
+          </ul>
+
+          <button
+            class="billing-button billing-button-primary"
+            id="upgradeButton"
+            type="button">
+            Upgrade to Premium <span aria-hidden="true">↗</span>
+          </button>
+
+          <p class="secure-note">
+            Secure checkout powered by Paystack.
+          </p>
         </article>
+
+
+        <!-- PREMIUM PLUS SCHOOL PLAN -->
+        <article class="price-card price-card-school" id="schoolPremiumPlusPlanCard">
+          <div class="school-card-glow"></div>
+
+          <div class="price-card-top">
+            <div>
+              <span class="plan-overline">FOR SCHOOLS & ORGANISATIONS</span>
+              <h2>Premium Plus</h2>
+            </div>
+
+            <span class="plan-pill school-pill">School plan</span>
+          </div>
+
+          <p class="price-description">
+            Bring intelligent learning to your entire classroom.
+          </p>
+
+          <div class="price-amount">
+            <strong>₦75,000</strong>
+            <span>/ year</span>
+          </div>
+
+          <div class="plan-divider"></div>
+
+          <p class="feature-heading">Your school gets</p>
+
+          <ul class="feature-list">
+            <li>Up to 50 active student accounts</li>
+            <li>Premium AI access for enrolled students</li>
+            <li>Individual student credentials</li>
+            <li>Student progress monitoring</li>
+            <li>School activity dashboard</li>
+            <li>Student account management</li>
+            <li>One annual school subscription</li>
+          </ul>
+
+          <a
+            class="billing-button billing-button-school"
+            href="/subscription#schoolWorkspace"
+            id="schoolPlanButton">
+            Set up your school <span aria-hidden="true">↗</span>
+          </a>
+
+          <p class="secure-note">
+            Annual billing · Secure Paystack checkout
+          </p>
+        </article>
+
       </div>
-      <p class="billing-footnote">Your card details are entered securely on Paystack. Cognify never receives or stores raw card details.</p>
+
+      <div class="billing-trust-row">
+        <span>✦ Secure payments</span>
+        <span>✦ Built for learning</span>
+        <span>✦ Flexible access</span>
+      </div>
+
+      <p class="billing-footnote">
+        Your card details are entered securely on Paystack.
+        Cognify never receives or stores raw card details.
+      </p>
+
     </section>
 
+
+    <!-- SUBSCRIPTION PAGE -->
     <section class="billing-view" id="subscriptionPage" hidden>
-      <div class="billing-intro compact-intro"><span class="billing-eyebrow">YOUR ACCOUNT</span><h1>Subscription settings</h1><p>Check your plan, payment history, and renewal details.</p></div>
+
+      <div class="billing-intro compact-intro">
+        <span class="billing-eyebrow">YOUR COGNIFY ACCOUNT</span>
+        <h1>Membership & billing</h1>
+        <p>
+          Manage your individual plan, subscription and payment history.
+        </p>
+      </div>
+
+
+      <!-- PERSONAL SUBSCRIPTION -->
       <div class="subscription-layout">
+
         <article class="subscription-card">
-          <div class="subscription-heading"><div><span class="plan-overline">CURRENT PLAN</span><h2 id="currentPlanName">Loading…</h2></div><span class="status-pill" id="subscriptionStatus">Loading</span></div>
-          <p class="subscription-copy" id="subscriptionDescription">Loading your subscription details…</p>
+          <div class="subscription-heading">
+            <div>
+              <span class="plan-overline">YOUR CURRENT PLAN</span>
+              <h2 id="currentPlanName">Loading…</h2>
+            </div>
+
+            <span class="status-pill" id="subscriptionStatus">Loading</span>
+          </div>
+
+          <p class="subscription-copy" id="subscriptionDescription">
+            Loading your subscription details…
+          </p>
+
           <div class="usage-summary" id="subscriptionUsage"></div>
+
           <div class="subscription-dates" id="subscriptionDates"></div>
-          <div class="subscription-actions"><a class="billing-button billing-button-primary" id="subscriptionUpgrade" href="/pricing">View Premium</a><button class="billing-button billing-button-light" id="cancelSubscription" type="button" hidden>Cancel renewal</button></div>
-          <p class="secure-note" id="cancelNote" hidden>Your Premium access stays on until the paid period ends.</p>
+
+          <div class="subscription-actions">
+            <a
+              class="billing-button billing-button-primary"
+              id="subscriptionUpgrade"
+              href="/pricing">
+              Explore plans
+            </a>
+
+            <button
+              class="billing-button billing-button-light"
+              id="cancelSubscription"
+              type="button"
+              hidden>
+              Cancel renewal
+            </button>
+          </div>
+
+          <p class="secure-note" id="cancelNote" hidden>
+            Your Premium access stays on until the paid period ends.
+          </p>
         </article>
-        <article class="history-card"><div class="history-heading"><div><span class="plan-overline">RECEIPTS</span><h2>Payment history</h2></div></div><div id="paymentHistory" class="payment-history"><p class="empty-state">Loading payment history…</p></div></article>
+
+
+        <!-- PAYMENT HISTORY -->
+        <article class="history-card">
+          <div class="history-heading">
+            <div>
+              <span class="plan-overline">YOUR TRANSACTIONS</span>
+              <h2>Payment history</h2>
+            </div>
+          </div>
+
+          <div id="paymentHistory" class="payment-history">
+            <p class="empty-state">Loading payment history…</p>
+          </div>
+        </article>
+
+      </div>
+
+
+    
+ <!-- schoolWorkspace -->
+
+  </section> <!-- subscriptionPage -->
+
+
+    <!-- GLOBAL COGNIFY ADMIN -->
+    
+    <!-- SEPARATE SCHOOL WORKSPACE PAGE -->
+    <section class="billing-view" id="schoolPage" hidden>
+      <div class="billing-intro compact-intro">
+        <span>COGNIFY FOR SCHOOLS</span>
+        <h1>School workspace</h1>
+        <p>Manage your institution, student accounts and Premium Plus subscription.</p>
+      </div>
+
+<!-- SCHOOL WORKSPACE -->
+<section class="school-dashboard" id="schoolWorkspace">
+
+  <div class="school-dashboard-heading">
+    <div>
+      <span class="billing-eyebrow">COGNIFY FOR SCHOOLS</span>
+      <h2>School workspace</h2>
+      <p>Your institution's learning management centre.</p>
+    </div>
+    <span class="school-dashboard-mark">✦</span>
+  </div>
+
+  <!-- CREATE WORKSPACE -->
+  <article class="school-panel" id="schoolSetupPanel">
+    <div class="school-panel-heading">
+      <div>
+        <span class="plan-overline">GET STARTED</span>
+        <h3>Create your school workspace</h3>
+        <p>Register your school or organisation before activating Premium Plus.</p>
+      </div>
+    </div>
+
+    <form id="schoolWorkspaceForm" class="school-form">
+      <label for="schoolName">
+        School or organisation name
+        <input
+          id="schoolName"
+          name="schoolName"
+          type="text"
+          maxlength="100"
+          minlength="2"
+          placeholder="e.g. Cognify Academy"
+          required>
+      </label>
+
+      <button class="billing-button billing-button-primary" type="submit">
+        Create workspace
+      </button>
+    </form>
+  </article>
+
+  <!-- SCHOOL ADMIN DASHBOARD -->
+  <div id="schoolAdminDashboard" hidden>
+
+    <div class="school-app-shell">
+
+      <!-- SIDEBAR -->
+      <aside class="school-sidebar">
+        <div class="school-sidebar-brand">
+          <span class="school-sidebar-logo">✦</span>
+          <div>
+            <strong>Cognify</strong>
+            <small>SCHOOL PORTAL</small>
+          </div>
+        </div>
+
+        <div class="school-sidebar-label">WORKSPACE</div>
+
+        <nav class="school-sidebar-nav" aria-label="School dashboard navigation">
+          <a href="#schoolOverviewPanel" class="school-nav-link school-nav-active">
+            <span>⌂</span> Overview
+          </a>
+          <a href="#schoolStudentManagement" class="school-nav-link">
+            <span>♙</span> Add student
+          </a>
+          <a href="#schoolStudentAccounts" class="school-nav-link">
+            <span>▤</span> Student accounts
+          </a>
+          <a href="#schoolLearningActivity" class="school-nav-link">
+            <span>◷</span> Learning activity
+          </a>
+          <a href="#schoolOverviewPanel" class="school-nav-link">
+            <span>◇</span> Subscription
+          </a>
+        </nav>
+
+        <div class="school-sidebar-bottom">
+          <span class="school-sidebar-status-dot"></span>
+          <div>
+            <strong>School workspace</strong>
+            <small>Management portal</small>
+          </div>
+        </div>
+      </aside>
+
+      <!-- MAIN DASHBOARD -->
+      <div class="school-dashboard-content">
+
+        <header class="school-topbar">
+          <div>
+            <span class="school-topbar-kicker">SCHOOL MANAGEMENT</span>
+            <h3>Dashboard overview</h3>
+          </div>
+          <div class="school-topbar-right">
+            <span class="school-topbar-live">
+              <span></span> Workspace
+            </span>
+          </div>
+        </header>
+
+        <!-- OVERVIEW -->
+        <article class="school-overview-card" id="schoolOverviewPanel">
+
+          <div class="school-overview-top">
+            <div>
+              <span class="plan-overline">YOUR INSTITUTION</span>
+              <h3 id="schoolDashboardName">School workspace</h3>
+              <p>Premium Plus annual subscription</p>
+            </div>
+
+            <span class="status-pill" id="schoolSubscriptionStatus">Loading</span>
+          </div>
+
+          <div class="school-stat-grid">
+
+            <div class="school-stat school-stat-primary">
+              <span class="school-stat-icon">♙</span>
+              <span>Active students</span>
+              <strong id="schoolActiveStudents">0</strong>
+              <small>Out of 50 available seats</small>
+            </div>
+
+            <div class="school-stat">
+              <span class="school-stat-icon">₦</span>
+              <span>Annual plan</span>
+              <strong id="schoolAnnualPrice">₦75,000</strong>
+              <small>Per year</small>
+            </div>
+
+            <div class="school-stat">
+              <span class="school-stat-icon">◷</span>
+              <span>Subscription expires</span>
+              <strong id="schoolExpiryDate">—</strong>
+              <small>Renew to maintain access</small>
+            </div>
+
+          </div>
+
+          <div class="school-capacity-section">
+            <div class="school-capacity-heading">
+              <span>Student capacity</span>
+              <span>Maximum 50 students</span>
+            </div>
+            <div class="school-capacity-track">
+              <div id="schoolCapacityBar"></div>
+            </div>
+          </div>
+
+          <div class="school-overview-actions">
+            <div>
+              <strong>Keep your school connected</strong>
+              <small>Maintain uninterrupted Premium Plus access.</small>
+            </div>
+            <button
+              class="billing-button billing-button-school"
+              id="schoolCheckoutButton"
+              type="button">
+              Activate / renew Premium Plus
+            </button>
+          </div>
+
+        </article>
+
+        <!-- ADD STUDENT -->
+        <article class="school-panel" id="schoolStudentManagement">
+
+          <div class="school-panel-heading">
+            <div>
+              <span class="plan-overline">STUDENT MANAGEMENT</span>
+              <h3>Add a student</h3>
+              <p>Create an individual Cognify login for a student in your school.</p>
+            </div>
+            <span class="school-panel-icon">＋</span>
+          </div>
+
+          <form id="schoolStudentForm" class="school-form school-student-form">
+
+            <label for="schoolStudentName">
+              Student full name
+              <input
+                id="schoolStudentName"
+                name="name"
+                type="text"
+                maxlength="40"
+                placeholder="Enter student's name"
+                required>
+            </label>
+
+            <label for="schoolStudentEmail">
+              Student email address
+              <input
+                id="schoolStudentEmail"
+                name="email"
+                type="email"
+                placeholder="student@example.com"
+                required>
+            </label>
+
+            <button class="billing-button billing-button-primary" type="submit">
+              Create student account
+            </button>
+
+          </form>
+
+          <p class="secure-note">
+            A temporary password will be generated. The student must change it
+            when signing in for the first time.
+          </p>
+
+          <div id="schoolStudentCredentials" class="credentials-result" hidden>
+            <div>
+              <span class="plan-overline">NEW STUDENT CREDENTIALS</span>
+              <h4>Account created successfully</h4>
+            </div>
+
+            <div id="schoolCredentialsDetails"></div>
+
+            <button
+              class="billing-button billing-button-light"
+              id="copySchoolCredentials"
+              type="button">
+              Copy credentials
+            </button>
+          </div>
+
+        </article>
+
+        <!-- STUDENT ACCOUNTS -->
+        <article class="school-panel" id="schoolStudentAccounts">
+
+          <div class="school-panel-heading school-list-heading">
+            <div>
+              <span class="plan-overline">YOUR STUDENTS</span>
+              <h3>Student accounts</h3>
+              <p>Review student access and manage individual accounts.</p>
+            </div>
+
+            <button
+              class="billing-button billing-button-light"
+              id="refreshSchoolStudents"
+              type="button">
+              ↻ Refresh
+            </button>
+          </div>
+
+          <div class="table-scroll school-table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Email</th>
+                  <th>Status</th>
+                  <th>Activity</th>
+                  <th>Progress</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+
+              <tbody id="schoolStudentsTable">
+                <tr>
+                  <td colspan="6">Loading student accounts…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </article>
+
+        <!-- LEARNING ACTIVITY -->
+        <article class="school-panel" id="schoolLearningActivity">
+
+          <div class="school-panel-heading">
+            <div>
+              <span class="plan-overline">LEARNING INSIGHTS</span>
+              <h3>Student activity</h3>
+              <p>Review recent learning activity recorded in your school workspace.</p>
+            </div>
+            <span class="school-panel-icon">◷</span>
+          </div>
+
+          <div id="schoolActivityList" class="school-activity-list">
+            <p class="empty-state">Loading recent activity…</p>
+          </div>
+
+        </article>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- SCHOOL STUDENT VIEW -->
+  <article class="school-panel school-student-view" id="schoolStudentDashboard" hidden>
+    <span class="plan-overline">YOUR SCHOOL ACCOUNT</span>
+    <h3 id="schoolStudentSchoolName">School workspace</h3>
+
+    <p id="schoolStudentAccessMessage">
+      Your learning access is managed by your school administrator.
+    </p>
+
+    <span class="status-pill" id="schoolStudentAccessStatus">Loading</span>
+
+    <a class="billing-button billing-button-primary" href="/">
+      Return to your study space
+    </a>
+      </article>
+
+    </section>
+
+    </section>
+<section class="billing-view" id="adminPage" hidden>
+
+      <div class="billing-intro compact-intro">
+        <span class="billing-eyebrow">COGNIFY CONTROL ROOM</span>
+        <h1>Administration</h1>
+        <p>
+          Manage platform accounts, subscriptions and billing configuration.
+        </p>
+      </div>
+
+      <div id="adminGate">
+        <form class="admin-settings admin-key-form" id="adminKeyForm">
+
+          <div class="admin-section-title">
+            <div>
+              <span class="plan-overline">RESTRICTED ACCESS</span>
+              <h2>Unlock the control room</h2>
+            </div>
+          </div>
+
+          <div class="admin-fields">
+
+            <label>
+              Signed-in account
+              <input
+                id="adminEmail"
+                type="text"
+                readonly
+                placeholder="Sign in with the configured admin account">
+            </label>
+
+            <label>
+              Server access key
+              <input
+                id="adminKey"
+                type="password"
+                autocomplete="off"
+                placeholder="Enter ADMIN_ACCESS_KEY">
+            </label>
+
+            <button
+              class="billing-button billing-button-primary"
+              type="submit">
+              Unlock admin
+            </button>
+
+          </div>
+
+          <p class="secure-note">
+            Both the signed-in admin account and private server access key are
+            required. The server grants a short-lived HttpOnly access cookie.
+          </p>
+
+        </form>
+      </div>
+
+      <div id="adminDenied" class="empty-state" hidden>
+        Admin access is only available to the configured account with the
+        correct server access key.
+      </div>
+
+
+      <div id="adminContent" hidden>
+
+        <!-- PLATFORM SETTINGS -->
+        <form class="admin-settings" id="adminSettingsForm">
+
+          <div class="admin-section-title">
+            <div>
+              <span class="plan-overline">PLATFORM CONFIGURATION</span>
+              <h2>Pricing and free usage</h2>
+            </div>
+          </div>
+
+          <div class="admin-fields">
+
+            <label>
+              Free AI uses per 30 days
+              <input
+                id="adminFreeLimit"
+                type="number"
+                min="1"
+                max="1000"
+                required>
+            </label>
+
+            <label>
+              Premium price per month (NGN)
+              <input
+                id="adminPremiumPrice"
+                type="number"
+                min="50"
+                step="1"
+                required>
+            </label>
+
+            <button
+              class="billing-button billing-button-primary"
+              type="submit">
+              Save plan settings
+            </button>
+
+          </div>
+
+          <p class="secure-note">
+            Changing the Premium price creates a new Paystack monthly plan
+            for future subscribers. Existing subscriptions keep their original price.
+          </p>
+
+        </form>
+
+
+        <!-- USERS -->
+        <section class="admin-table-card">
+          <div class="admin-section-title">
+            <div>
+              <span class="plan-overline">ACCOUNT ACCESS</span>
+              <h2>Users</h2>
+            </div>
+
+            <span class="table-count" id="userCount"></span>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Plan</th>
+                  <th>Usage</th>
+                  <th>Subscription</th>
+                  <th>Access</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+
+              <tbody id="usersTable"></tbody>
+            </table>
+          </div>
+        </section>
+
+
+        <!-- SUBSCRIPTIONS -->
+        <section class="admin-table-card">
+          <div class="admin-section-title">
+            <div>
+              <span class="plan-overline">RECURRING BILLING</span>
+              <h2>Active subscriptions</h2>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Status</th>
+                  <th>Price</th>
+                  <th>Next renewal / expiry</th>
+                </tr>
+              </thead>
+
+              <tbody id="subscriptionsTable"></tbody>
+            </table>
+          </div>
+        </section>
+
+
+        <!-- PAYMENTS -->
+        <section class="admin-table-card">
+          <div class="admin-section-title">
+            <div>
+              <span class="plan-overline">TRANSACTION RECORDS</span>
+              <h2>Payments</h2>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Reference</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+
+              <tbody id="adminPaymentsTable"></tbody>
+            </table>
+          </div>
+        </section>
+
       </div>
     </section>
 
-    <section class="billing-view" id="adminPage" hidden>
-      <div class="billing-intro compact-intro"><span class="billing-eyebrow">COGNIFY CONTROL ROOM</span><h1>Admin</h1><p>Review accounts and billing, and update the plans students see.</p></div>
-      <div id="adminGate"><form class="admin-settings admin-key-form" id="adminKeyForm">
-        <div class="admin-section-title"><div><span class="plan-overline">ADMIN ACCESS</span><h2>Unlock the control room</h2></div></div>
-        <div class="admin-fields"><label>Signed-in account<input id="adminEmail" type="text" readonly placeholder="Sign in with the configured admin account"></label><label>Server access key<input id="adminKey" type="password" autocomplete="off" placeholder="Enter ADMIN_ACCESS_KEY"></label><button class="billing-button billing-button-primary" type="submit">Unlock admin</button></div>
-        <p class="secure-note">Both the signed-in admin account and the private server access key are required. On the public HTTPS site, the key is sent once, then cleared; the server grants a short-lived HttpOnly access cookie.</p>
-      </form></div>
-      <div id="adminDenied" class="empty-state" hidden>Admin access is only available to the configured account with the correct server access key.</div>
-      <div id="adminContent" hidden>
-        <form class="admin-settings" id="adminSettingsForm">
-          <div class="admin-section-title"><div><span class="plan-overline">PLAN SETTINGS</span><h2>Pricing and free usage</h2></div></div>
-          <div class="admin-fields"><label>Free AI uses per 30 days<input id="adminFreeLimit" type="number" min="1" max="1000" required></label><label>Premium price per month (NGN)<input id="adminPremiumPrice" type="number" min="50" step="1" required></label><button class="billing-button billing-button-primary" type="submit">Save plan settings</button></div>
-          <p class="secure-note">Changing the Premium price creates a new Paystack monthly plan for future subscribers. Existing subscriptions keep their original price.</p>
-        </form>
-        <section class="admin-table-card"><div class="admin-section-title"><div><span class="plan-overline">ACCOUNT ACCESS</span><h2>Users</h2></div><span class="table-count" id="userCount"></span></div><div class="table-scroll"><table><thead><tr><th>Student</th><th>Plan</th><th>Usage</th><th>Subscription</th><th>Access</th><th>Action</th></tr></thead><tbody id="usersTable"></tbody></table></div></section>
-        <section class="admin-table-card"><div class="admin-section-title"><div><span class="plan-overline">BILLING</span><h2>Active subscriptions</h2></div></div><div class="table-scroll"><table><thead><tr><th>Student</th><th>Status</th><th>Price</th><th>Next renewal / expiry</th></tr></thead><tbody id="subscriptionsTable"></tbody></table></div></section>
-        <section class="admin-table-card"><div class="admin-section-title"><div><span class="plan-overline">LATEST ACTIVITY</span><h2>Payments</h2></div></div><div class="table-scroll"><table><thead><tr><th>Student</th><th>Reference</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody id="adminPaymentsTable"></tbody></table></div></section>
-      </div>
-    </section>
   </main>
-  <footer class="billing-footer"><span>Made for curious minds ✦</span><a href="/">Return to Cognify</a></footer>
+
+
+  <!-- FOOTER -->
+  <footer class="billing-footer">
+    <span>Made for curious minds <span aria-hidden="true">✦</span></span>
+    <a href="/">Return to Cognify</a>
+  </footer>
+
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+﻿import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { createHmac } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -98,8 +98,8 @@ async function call(route, { method = "GET", cookie = "", body, headers = {}, re
   return { response, json, text };
 }
 
-async function signupAndVerify(email, name) {
-  const signup = await call("/api/auth/signup", { method: "POST", body: { email, name, password: "smoke-password-123", level: "simple" } });
+async function signupAndVerify(email, name, accountType = "individual") {
+  const signup = await call("/api/auth/signup", { method: "POST", body: { email, name, password: "smoke-password-123", level: "simple", accountType } });
   assert(signup.response.status === 201 && signup.json.verificationEmailStatus === "sent", "Signup did not queue a verification email.");
   const capture = await readCapture();
   const token = tokenFromMail(capture.emails.at(-1), "verifyEmail");
@@ -242,6 +242,63 @@ async function run() {
   assert(badSignature.status === 401, "Webhook accepted an invalid signature.");
   console.log("PASS Paystack test checkout, raw-body signature, quick acknowledgement, verified Premium grant, and duplicate delivery idempotency.");
 
+  await signupAndVerify("smoke-school-admin@example.com", "Smoke School Admin", "school_admin");
+  const schoolAdminSession = await login("smoke-school-admin@example.com", "smoke-password-123");
+  const schoolCreate = await call("/api/schools/workspace", { method: "POST", cookie: schoolAdminSession, body: { schoolName: "Cognify Smoke Academy" } });
+  assert(schoolCreate.response.status === 201 && schoolCreate.json.workspace?.status === "pending", "School workspace creation failed.");
+  const schoolCheckout = await call("/api/schools/checkout", { method: "POST", cookie: schoolAdminSession, body: {} });
+  assert(schoolCheckout.response.status === 200 && schoolCheckout.json.reference && schoolCheckout.json.amountNgn === 75000, "Premium Plus annual checkout did not initialize at NGN 75,000.");
+  capture = await readCapture();
+  const schoolRawEvent = JSON.stringify({
+  event: "charge.success",
+  data: {
+    reference: schoolCheckout.json.reference,
+    status: "success",
+    subscription: {
+      subscription_code: "SUB_SCHOOL_SMOKE",
+      status: "active"
+    },
+    amount: 7500000,
+    currency: "NGN"
+  }
+});
+  const schoolSignature = createHmac("sha512", smokeSecret).update(schoolRawEvent).digest("hex");
+  const schoolWebhook = await fetch(origin + "/api/paystack/webhook", { method: "POST", headers: { "Content-Type": "application/json", "x-paystack-signature": schoolSignature }, body: schoolRawEvent });
+  assert(schoolWebhook.status === 200, "Premium Plus signed webhook was not acknowledged.");
+  let schoolStatus;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    schoolStatus = await call("/api/schools/status", { cookie: schoolAdminSession });
+    if (schoolStatus.json.workspace?.status === "active") break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert(schoolStatus.json.workspace?.status === "active" && schoolStatus.json.workspace?.subscription?.status === "active", "Verified Premium Plus payment did not activate the school workspace.");
+  const studentCreate = await call("/api/schools/students", { method: "POST", cookie: schoolAdminSession, body: { name: "Smoke Student", email: "smoke-student@example.com" } });
+  assert(studentCreate.response.status === 201 && studentCreate.json.temporaryPassword, "School admin could not create a student with a temporary password.");
+  const studentSession = await login("smoke-student@example.com", studentCreate.json.temporaryPassword);
+  const studentProfile = await call("/api/auth/session", { cookie: studentSession });
+  assert(studentProfile.json.profile?.mustChangePassword === true && studentProfile.json.profile?.school?.role === "student", "Student did not receive school membership and forced password-change status.");
+  const blockedTutor = await call("/api/tutor", { method: "POST", cookie: studentSession, body: { message: "Explain fractions", subject: "Mathematics", history: [] } });
+  assert(blockedTutor.response.status === 403 && blockedTutor.json.code === "must_change_password", "Student was allowed into learning before changing the temporary password.");
+  const passwordChange = await call("/api/auth/change-temporary-password", { method: "POST", cookie: studentSession, body: { newPassword: "smoke-student-new-password" } });
+  assert(passwordChange.response.status === 200 && passwordChange.json.passwordChanged, "Student could not change the temporary password.");
+  const schoolStudentBilling = await call("/api/billing/status", { cookie: studentSession });
+  assert(schoolStudentBilling.json.billing?.plan === "premium_plus" && schoolStudentBilling.json.billing?.usageLimit === null, "Active school student did not receive Premium Plus access.");
+  const studentTutor = await call("/api/tutor", { method: "POST", cookie: studentSession, headers: { "X-Forwarded-For": "198.51.100.88" }, body: { message: "Explain fractions in one sentence.", subject: "Mathematics", history: [] } });
+  assert(studentTutor.response.status === 200, "Student could not use AI learning after changing the temporary password.");
+  const studentsList = await call("/api/schools/students", { cookie: schoolAdminSession });
+  assert(studentsList.response.status === 200 && studentsList.json.students?.length === 1 && studentsList.json.students[0].progress, "School admin could not list student accounts and progress.");
+  const schoolActivity = await call("/api/schools/activity", { cookie: schoolAdminSession });
+  assert(schoolActivity.response.status === 200 && schoolActivity.json.activity?.some((item) => item.studentId === studentProfile.json.profile.id && item.activityType === "ai-tutor"), "School admin could not view recorded student learning activity.");
+  const deactivate = await call("/api/schools/students/" + studentProfile.json.profile.id + "/access", { method: "POST", cookie: schoolAdminSession, body: { action: "deactivate" } });
+  assert(deactivate.response.status === 200, "School admin could not deactivate a student.");
+  const inactiveTutor = await call("/api/tutor", { method: "POST", cookie: studentSession, headers: { "X-Forwarded-For": "198.51.100.89" }, body: { message: "Explain fractions", subject: "Mathematics", history: [] } });
+  assert(inactiveTutor.response.status === 403 && inactiveTutor.json.code === "school_account_inactive", "Deactivated student retained learning access.");
+  const reactivate = await call("/api/schools/students/" + studentProfile.json.profile.id + "/access", { method: "POST", cookie: schoolAdminSession, body: { action: "activate" } });
+  assert(reactivate.response.status === 200, "School admin could not reactivate a student.");
+  const removeStudent = await call("/api/schools/students/" + studentProfile.json.profile.id, { method: "DELETE", cookie: schoolAdminSession });
+  assert(removeStudent.response.status === 200 && removeStudent.json.removed, "School admin could not remove a student from the workspace.");
+  console.log("PASS Premium Plus annual checkout and activation, student credentials and password change, unlimited school entitlement, progress/activity visibility, student deactivate/reactivate/remove.");
+
   const backupPath = path.join(tempDir, "backup.sqlite");
   const backup = spawnSync(process.execPath, ["scripts/backup-db.mjs", backupPath], {
     cwd: ROOT, env: { ...env, DATABASE_PATH: dbPath }, encoding: "utf8", timeout: 15_000
@@ -268,3 +325,4 @@ try {
   }
   await rm(tempDir, { recursive: true, force: true });
 }
+
