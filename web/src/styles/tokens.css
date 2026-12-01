@@ -1,0 +1,79 @@
+/* Shared glassmorphism design tokens for light and dark themes */
+
+:root {
+  color-scheme: light;
+
+  /* Dynamic accent (updated when user changes palette) */
+  --accent: #6758dd;
+  --accent-strong: color-mix(in srgb, var(--accent) 82%, #17172b);
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, white);
+
+  /* Light surfaces */
+  --bg-page: #eef1fb;
+  --bg-ambient-1: rgba(173, 161, 255, 0.34);
+  --bg-ambient-2: rgba(140, 211, 228, 0.28);
+  --bg-ambient-3: rgba(255, 208, 191, 0.26);
+
+  --bg-glass: rgba(255, 255, 255, 0.66);
+  --bg-glass-strong: rgba(255, 255, 255, 0.84);
+  --bg-code: rgba(246, 245, 252, 0.9);
+  --border-glass: rgba(255, 255, 255, 0.88);
+  --border-subtle: rgba(103, 88, 221, 0.16);
+
+  /* Text */
+  --text-primary: #25263d;
+  --text-secondary: #69687d;
+  --text-muted: #9290a2;
+
+  /* Status */
+  --status-ok-bg: rgba(235, 250, 240, 0.9);
+  --status-ok-text: #277349;
+  --status-err-bg: rgba(255, 241, 238, 0.9);
+  --status-err-text: #a24237;
+
+  /* Glass geometry & elevation */
+  --blur-sm: blur(12px) saturate(140%);
+  --blur-md: blur(20px) saturate(150%);
+  --blur-lg: blur(30px) saturate(165%);
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-full: 9999px;
+  --shadow-glass:
+    0 16px 40px rgba(54, 57, 100, 0.08),
+    inset 0 1px rgba(255, 255, 255, 0.85);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --accent-strong: color-mix(in srgb, var(--accent) 82%, white);
+  --accent-soft: color-mix(in srgb, var(--accent) 24%, #202236);
+
+  /* Dark surfaces */
+  --bg-page: #151722;
+  --bg-ambient-1: color-mix(in srgb, var(--accent) 24%, transparent);
+  --bg-ambient-2: rgba(77, 133, 154, 0.14);
+  --bg-ambient-3: rgba(146, 91, 113, 0.12);
+
+  --bg-glass: rgba(29, 31, 46, 0.76);
+  --bg-glass-strong: rgba(36, 38, 56, 0.9);
+  --bg-code: rgba(20, 22, 34, 0.9);
+  --border-glass: rgba(255, 255, 255, 0.12);
+  --border-subtle: rgba(255, 255, 255, 0.14);
+
+  /* Text */
+  --text-primary: #f1f0f8;
+  --text-secondary: #b8bacd;
+  --text-muted: #8b8da2;
+
+  /* Status */
+  --status-ok-bg: rgba(34, 74, 52, 0.55);
+  --status-ok-text: #86e3b0;
+  --status-err-bg: rgba(88, 36, 36, 0.55);
+  --status-err-text: #f3a69b;
+
+  --shadow-glass:
+    0 16px 40px rgba(0, 0, 0, 0.28),
+    inset 0 1px rgba(255, 255, 255, 0.06);
+}
