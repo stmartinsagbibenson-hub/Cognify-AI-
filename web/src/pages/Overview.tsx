@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useTutor } from "../context/TutorContext";
 import "./Overview.css";
 
 interface DayMinutes { date: string; label: string; minutes: number }
@@ -75,6 +76,7 @@ function UsageCard() {
 
 export function Overview() {
   const { profile } = useAuth();
+  const { openTutor } = useTutor();
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -110,7 +112,12 @@ export function Overview() {
               <p className="eyebrow">Your learning, your pace</p>
               <h2>Make today a good study day.</h2>
               <p>Start with a topic you care about. A short, focused session is a great place to begin.</p>
-              <NavLink className="button-primary overview-primary-action" to="/subjects">Choose a subject <ArrowRight size={16} /></NavLink>
+              <div className="overview-actions">
+                <NavLink className="button-primary overview-primary-action" to="/subjects">Choose a subject <ArrowRight size={16} /></NavLink>
+                <button type="button" className="button-secondary overview-tutor-action" onClick={() => openTutor()}>
+                  <Sparkles size={15} />Ask the AI tutor
+                </button>
+              </div>
             </div>
             <div className="hero-illustration" aria-hidden="true"><div className="hero-illustration-ring" /><div className="hero-illustration-book"><BookOpen size={37} /></div><span className="hero-illustration-spark spark-a"><Sparkles size={16} /></span><span className="hero-illustration-spark spark-b"><Sparkles size={13} /></span></div>
           </section>

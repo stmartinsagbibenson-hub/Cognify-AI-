@@ -55,6 +55,15 @@
   gap: 5px;
 }
 
+.tutor-launch-nav {
+  width: 100%;
+  margin-top: 7px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
 .nav-link {
   position: relative;
   display: flex;
@@ -1022,6 +1031,12 @@
     font-weight: 700;
     text-decoration: none;
     white-space: nowrap;
+  }
+
+  .tutor-launch-mobile {
+    border: 0;
+    background: transparent;
+    cursor: pointer;
   }
 
   .mobile-nav-link.active {

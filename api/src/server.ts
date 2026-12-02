@@ -15,6 +15,7 @@ import { googleAuthRoutes } from "./routes/auth-google.js";
 import { overviewRoutes } from "./routes/overview.js";
 import { phoneAuthRoutes } from "./routes/auth-phone.js";
 import { profileRoutes } from "./routes/profile.js";
+import { tutorRoutes } from "./routes/tutor.js";
 
 /** Builds and configures the API without binding a port. */
 export function buildServer(): FastifyInstance {
@@ -74,6 +75,7 @@ export function buildServer(): FastifyInstance {
   app.register(authRoutes);
   app.register(profileRoutes);
   app.register(overviewRoutes);
+  app.register(tutorRoutes);
   app.register(googleAuthRoutes);
   app.register(appleAuthRoutes);
   app.register(phoneAuthRoutes);

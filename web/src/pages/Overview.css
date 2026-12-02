@@ -105,6 +105,19 @@
   font-size: 0.75rem;
 }
 
+.overview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.overview-tutor-action {
+  min-height: 40px;
+  margin-top: 17px;
+  padding: 0 13px;
+  font-size: 0.74rem;
+}
+
 .hero-illustration {
   position: relative;
   display: grid;

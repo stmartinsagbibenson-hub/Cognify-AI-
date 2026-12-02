@@ -5,8 +5,10 @@ import { NavLink, useLocation } from "react-router-dom";
 import { AuthModal } from "../components/AuthModal";
 import { ForcePasswordModal } from "../components/ForcePasswordModal";
 import { IntroSplash } from "../components/IntroSplash";
+import { TutorDrawer } from "../components/TutorDrawer";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+import { useTutor } from "../context/TutorContext";
 import { Overview } from "../pages/Overview";
 import { Settings } from "../pages/Settings";
 // @ts-ignore CSS is loaded by the bundler; TypeScript has no declaration for it.
@@ -48,6 +50,7 @@ function CurrentPage() {
 export function StudyLayout() {
   const { ready, profile, signOut } = useAuth();
   const { mode, toggleMode } = useTheme();
+  const { openTutor } = useTutor();
   const [menuOpen, setMenuOpen] = useState(false);
   const [signOutError, setSignOutError] = useState("");
 
@@ -76,6 +79,9 @@ export function StudyLayout() {
                 </NavLink>
               ))}
             </nav>
+            <button type="button" className="nav-link tutor-launch-nav" onClick={() => openTutor()}>
+              <Sparkles size={18} strokeWidth={1.8} /><span>AI tutor</span>
+            </button>
             <div className="sidebar-bottom">
               <div className="sidebar-note"><span className="note-icon"><Sparkles size={16} /></span><p>Make today count, one small step at a time.</p></div>
               <div className="sidebar-account"><div className="account-avatar">{profile.name.slice(0, 1).toUpperCase()}</div><div className="account-copy"><strong>{profile.name}</strong><span>{profile.school?.schoolName || "Learner"}</span></div><button type="button" aria-label="Account actions" className="account-menu-button" onClick={() => setMenuOpen((open) => !open)}><ChevronDown size={16} /></button>
@@ -103,8 +109,12 @@ export function StudyLayout() {
                 <Icon size={18} strokeWidth={1.8} /><span>{label === "JAMB exams" ? "JAMB" : label.replace("My ", "")}</span>
               </NavLink>
             ))}
+            <button type="button" className="mobile-nav-link tutor-launch-mobile" onClick={() => openTutor()}>
+              <Sparkles size={18} strokeWidth={1.8} /><span>AI tutor</span>
+            </button>
           </nav>
           <AnimatePresence>{profile.mustChangePassword && <ForcePasswordModal />}</AnimatePresence>
+          <TutorDrawer />
         </div>
       )}
     </>
