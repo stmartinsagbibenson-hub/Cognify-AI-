@@ -10,6 +10,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { useTutor } from "../context/TutorContext";
 import { Overview } from "../pages/Overview";
+import { Practice } from "../pages/Practice";
 import { Settings } from "../pages/Settings";
 // @ts-ignore CSS is loaded by the bundler; TypeScript has no declaration for it.
 import "./StudyLayout.css";
@@ -27,6 +28,7 @@ const navigation = [
 function CurrentPage() {
   const { pathname } = useLocation();
   if (pathname === "/") return <Overview />;
+  if (pathname === "/practice") return <Practice />;
   if (pathname === "/settings") return <Settings />;
   const page = navigation.find((item) => item.to === pathname) || {
     to: pathname,
