@@ -241,10 +241,10 @@ export function finishUsage(id: string, userId: string): BillingSummary | null {
   return billingSummary(userId);
 }
 
-function recordSchoolActivity(userId: string, activityType: string): void {
+export function recordSchoolActivity(userId: string, activityType: string, details: Record<string, unknown> = {}): void {
   const membership = db.prepare("SELECT m.workspace_id AS workspaceId,w.status AS workspaceStatus FROM school_members m JOIN school_workspaces w ON w.id=m.workspace_id WHERE m.user_id=? AND m.status='active' LIMIT 1")
     .get(userId) as { workspaceId: string; workspaceStatus: string } | undefined;
   if (!membership || membership.workspaceStatus !== "active") return;
   db.prepare("INSERT INTO school_activity(id,workspace_id,student_user_id,activity_type,details_json,created_at) VALUES(?,?,?,?,?,?)")
-    .run(randomUUID(), membership.workspaceId, userId, activityType.slice(0, 60), "{}", new Date().toISOString());
+    .run(randomUUID(), membership.workspaceId, userId, activityType.slice(0, 60), JSON.stringify(details), new Date().toISOString());
 }

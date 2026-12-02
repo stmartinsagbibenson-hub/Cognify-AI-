@@ -17,6 +17,7 @@ import { practiceRoutes } from "./routes/practice.js";
 import { flashcardRoutes } from "./routes/flashcards.js";
 import { phoneAuthRoutes } from "./routes/auth-phone.js";
 import { profileRoutes } from "./routes/profile.js";
+import { studyRoutes } from "./routes/study.js";
 import { tutorRoutes } from "./routes/tutor.js";
 
 /** Builds and configures the API without binding a port. */
@@ -79,6 +80,7 @@ export function buildServer(): FastifyInstance {
   app.register(overviewRoutes);
   app.register(practiceRoutes);
   app.register(flashcardRoutes);
+  app.register(studyRoutes);
   app.register(tutorRoutes);
   app.register(googleAuthRoutes);
   app.register(appleAuthRoutes);

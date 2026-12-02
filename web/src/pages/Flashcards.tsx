@@ -240,6 +240,11 @@ export function Flashcards() {
     if (await saveDeck(nextCards, "Review saved.")) {
       setSession({ ...session, index: session.index + 1, reviewed: session.reviewed + 1, again: session.again + (remembered ? 0 : 1) });
       setRevealed(false);
+      if (profile?.id) {
+        void postJson("/api/study/activity", { ownerId: profile.id }).catch(() => {
+          setNotice("Your card review is saved. Study streak sync will retry when the server is available.");
+        });
+      }
     }
   };
 
