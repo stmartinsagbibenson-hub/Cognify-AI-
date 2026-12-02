@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, CalendarDays, ChevronDown, CircleHelp, GraduationCap, House, Layers3, Moon, Settings2, Sparkles, Sun, Target, LogOut, LoaderCircle } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronDown, GraduationCap, House, Layers3, Moon, Settings2, Sparkles, Sun, Target, LogOut, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { AuthModal } from "../components/AuthModal";
@@ -7,6 +7,7 @@ import { ForcePasswordModal } from "../components/ForcePasswordModal";
 import { IntroSplash } from "../components/IntroSplash";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+import { Overview } from "../pages/Overview";
 // @ts-ignore CSS is loaded by the bundler; TypeScript has no declaration for it.
 import "./StudyLayout.css";
 
@@ -22,32 +23,18 @@ const navigation = [
 
 function CurrentPage() {
   const { pathname } = useLocation();
-  const page = navigation.find((item) => item.to === pathname) || navigation[0];
-
-  if (page.to === "/") {
-    return (
-      <motion.section className="welcome-panel glass-surface" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }}>
-        <div className="welcome-copy">
-          <span className="welcome-spark"><Sparkles size={18} /></span>
-          <p className="eyebrow">A little progress adds up</p>
-          <h1>Your study space is ready.</h1>
-          <p className="welcome-description">We’re setting up your learning tools. Start by exploring your subjects, or take a look around the workspace.</p>
-          <NavLink className="button-primary welcome-link" to="/subjects">Explore subjects <BookOpen size={17} /></NavLink>
-        </div>
-        <div className="welcome-orbit" aria-hidden="true">
-          <div className="orbit orbit-outer" />
-          <div className="orbit orbit-inner" />
-          <div className="orbit-center"><BookOpen size={34} /></div>
-          <span className="orbit-dot dot-one" /><span className="orbit-dot dot-two" /><span className="orbit-dot dot-three" />
-        </div>
-        <div className="welcome-footnote"><CircleHelp size={16} /><span>Your study tools will appear here as they come online.</span></div>
-      </motion.section>
-    );
-  }
+  if (pathname === "/") return <Overview />;
+  const page = navigation.find((item) => item.to === pathname) || {
+    to: pathname,
+    label: pathname === "/subscription" ? "Subscription" : pathname === "/pricing" ? "Plans and billing" : "Cognify",
+    icon: Sparkles,
+    description: "Account tools",
+  };
+  const PageIcon = page.icon;
 
   return (
     <motion.section key={page.to} className="coming-panel glass-surface" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
-      <span className="coming-icon"><page.icon size={21} /></span>
+      <span className="coming-icon"><PageIcon size={21} /></span>
       <p className="eyebrow">Your learning space</p>
       <h1>{page.label}</h1>
       <p>{page.description} will be ready soon. Your account and workspace are connected.</p>

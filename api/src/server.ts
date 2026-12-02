@@ -12,6 +12,7 @@ import { installCsrfProtection } from "./plugins/csrf.js";
 import { appleAuthRoutes } from "./routes/auth-apple.js";
 import { authRoutes } from "./routes/auth.js";
 import { googleAuthRoutes } from "./routes/auth-google.js";
+import { overviewRoutes } from "./routes/overview.js";
 import { phoneAuthRoutes } from "./routes/auth-phone.js";
 
 /** Builds and configures the API without binding a port. */
@@ -70,6 +71,7 @@ export function buildServer(): FastifyInstance {
   });
 
   app.register(authRoutes);
+  app.register(overviewRoutes);
   app.register(googleAuthRoutes);
   app.register(appleAuthRoutes);
   app.register(phoneAuthRoutes);
