@@ -16,6 +16,7 @@ import { Settings } from "../pages/Settings";
 import "./StudyLayout.css";
 
 const JambExams = lazy(async () => ({ default: (await import("../pages/JambExams")).JambExams }));
+const Flashcards = lazy(async () => ({ default: (await import("../pages/Flashcards")).Flashcards }));
 
 const navigation = [
   { to: "/", label: "Overview", icon: House, description: "Your learning home" },
@@ -32,6 +33,7 @@ function CurrentPage() {
   if (pathname === "/") return <Overview />;
   if (pathname === "/practice") return <Practice />;
   if (pathname === "/exams") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Preparing JAMB practice</div>}><JambExams /></Suspense>;
+  if (pathname === "/flashcards") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Loading your flashcards</div>}><Flashcards /></Suspense>;
   if (pathname === "/settings") return <Settings />;
   const page = navigation.find((item) => item.to === pathname) || {
     to: pathname,

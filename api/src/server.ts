@@ -14,6 +14,7 @@ import { authRoutes } from "./routes/auth.js";
 import { googleAuthRoutes } from "./routes/auth-google.js";
 import { overviewRoutes } from "./routes/overview.js";
 import { practiceRoutes } from "./routes/practice.js";
+import { flashcardRoutes } from "./routes/flashcards.js";
 import { phoneAuthRoutes } from "./routes/auth-phone.js";
 import { profileRoutes } from "./routes/profile.js";
 import { tutorRoutes } from "./routes/tutor.js";
@@ -77,6 +78,7 @@ export function buildServer(): FastifyInstance {
   app.register(profileRoutes);
   app.register(overviewRoutes);
   app.register(practiceRoutes);
+  app.register(flashcardRoutes);
   app.register(tutorRoutes);
   app.register(googleAuthRoutes);
   app.register(appleAuthRoutes);
