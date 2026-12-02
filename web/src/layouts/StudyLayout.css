@@ -516,6 +516,20 @@
   margin-top: 23px;
 }
 
+.jamb-route-loading {
+  display: flex;
+  min-height: 360px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
 .mobile-nav {
   display: none;
 }

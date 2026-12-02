@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { BookOpen, CalendarDays, ChevronDown, GraduationCap, House, Layers3, Moon, Settings2, Sparkles, Sun, Target, LogOut, LoaderCircle } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { AuthModal } from "../components/AuthModal";
 import { ForcePasswordModal } from "../components/ForcePasswordModal";
@@ -14,6 +14,8 @@ import { Practice } from "../pages/Practice";
 import { Settings } from "../pages/Settings";
 // @ts-ignore CSS is loaded by the bundler; TypeScript has no declaration for it.
 import "./StudyLayout.css";
+
+const JambExams = lazy(async () => ({ default: (await import("../pages/JambExams")).JambExams }));
 
 const navigation = [
   { to: "/", label: "Overview", icon: House, description: "Your learning home" },
@@ -29,6 +31,7 @@ function CurrentPage() {
   const { pathname } = useLocation();
   if (pathname === "/") return <Overview />;
   if (pathname === "/practice") return <Practice />;
+  if (pathname === "/exams") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Preparing JAMB practice</div>}><JambExams /></Suspense>;
   if (pathname === "/settings") return <Settings />;
   const page = navigation.find((item) => item.to === pathname) || {
     to: pathname,
