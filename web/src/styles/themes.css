@@ -1,5 +1,6 @@
 :root,
-:root[data-theme="light"] {
+:root[data-theme="light"],
+:root[data-theme="custom"] {
   color-scheme: light;
   --bg-page: #f1eee4;
   --bg-page-deep: #e8e5d9;
@@ -21,6 +22,9 @@
   --accent-soft: rgba(36, 123, 114, 0.12);
   --accent-contrast: #fffaf1;
   --accent-warm: #c56e4f;
+  --palette-teal: #247b72;
+  --palette-coral: #bf6448;
+  --palette-amber: #a87927;
   --status-success: #316d55;
   --status-success-bg: rgba(67, 140, 96, 0.12);
   --status-error: #a3453d;
@@ -51,6 +55,9 @@
   --accent-soft: rgba(98, 182, 165, 0.14);
   --accent-contrast: #10252a;
   --accent-warm: #dd9071;
+  --palette-teal: #62b6a5;
+  --palette-coral: #e39375;
+  --palette-amber: #d1a756;
   --status-success: #9bd3aa;
   --status-success-bg: rgba(73, 139, 92, 0.18);
   --status-error: #f0aaa0;

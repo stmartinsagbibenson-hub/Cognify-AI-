@@ -49,6 +49,7 @@ interface AuthContextValue {
   changeTemporaryPassword: (newPassword: string) => Promise<void>;
   sendPhoneCode: (phone: string) => Promise<{ phone: string }>;
   verifyPhoneCode: (input: { phone: string; code: string; name?: string }) => Promise<void>;
+  updateProfile: (input: { name: string; level: string; subjects: string[] }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -133,13 +134,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(result.profile);
   }, []);
 
+  const updateProfile = useCallback(async (input: { name: string; level: string; subjects: string[] }) => {
+    const result = await postJson<ProfileResponse>("/api/profile", input);
+    setProfile(result.profile);
+  }, []);
+
   const value = useMemo(() => ({
     ready, profile, providers, signIn, signUp, signOut, refresh, verifyEmail,
     resendVerification, requestPasswordReset, resetPassword, changeTemporaryPassword,
-    sendPhoneCode, verifyPhoneCode,
+    sendPhoneCode, verifyPhoneCode, updateProfile,
   }), [ready, profile, providers, signIn, signUp, signOut, refresh, verifyEmail,
     resendVerification, requestPasswordReset, resetPassword, changeTemporaryPassword,
-    sendPhoneCode, verifyPhoneCode]);
+    sendPhoneCode, verifyPhoneCode, updateProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

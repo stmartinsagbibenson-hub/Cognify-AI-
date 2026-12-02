@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { config } from "./config.js";
+import { allowedSubjects, defaultSubjects } from "./lib/validation.js";
 
 mkdirSync(path.dirname(config.databasePath), { recursive: true });
 
@@ -302,7 +303,7 @@ export function getProfile(user: UserRow) {
   let subjects: string[] = [];
   try {
     const value: unknown = JSON.parse(user.subjectsJson || "[]");
-    if (Array.isArray(value)) subjects = value.filter((item): item is string => typeof item === "string");
+    if (Array.isArray(value)) subjects = value.filter((item): item is string => typeof item === "string" && allowedSubjects.has(item) && item !== "All subjects");
   } catch {
     // Keep malformed legacy preference JSON from breaking sign-in.
   }
@@ -322,7 +323,7 @@ export function getProfile(user: UserRow) {
     name: user.name,
     email: user.email,
     level: user.level,
-    subjects: subjects.length ? [...new Set(subjects)] : ["Mathematics", "Biology", "Physics", "English"],
+    subjects: subjects.length ? [...new Set(subjects)] : [...defaultSubjects],
     mustChangePassword: Boolean(user.mustChangePassword),
     accountType: user.accountType || "individual",
     school: workspace

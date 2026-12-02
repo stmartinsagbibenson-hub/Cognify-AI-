@@ -1,23 +1,27 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useAuth } from "./AuthContext";
 
-export type ThemeMode = "light" | "dark";
+export type ThemeMode = "light" | "dark" | "custom";
 export type AccentPalette = "teal" | "coral" | "amber";
 
 interface ThemeContextValue {
   mode: ThemeMode;
   accent: AccentPalette;
+  setMode: (mode: ThemeMode) => void;
   toggleMode: () => void;
   setAccent: (accent: AccentPalette) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
-const STORAGE_KEY = "cognify-theme-v2";
+function storageKey(userId: string | undefined): string {
+  return userId ? `cognify-theme:${userId}` : "cognify-theme:guest";
+}
 
-function readPreference(): { mode: ThemeMode; accent: AccentPalette } {
+function readPreference(key: string): { mode: ThemeMode; accent: AccentPalette } {
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") as Partial<{ mode: ThemeMode; accent: AccentPalette }> | null;
+    const parsed = JSON.parse(localStorage.getItem(key) || "null") as Partial<{ mode: ThemeMode; accent: AccentPalette }> | null;
     return {
-      mode: parsed?.mode === "dark" ? "dark" : "light",
+      mode: parsed?.mode === "dark" || parsed?.mode === "custom" ? parsed.mode : "light",
       accent: parsed?.accent === "coral" || parsed?.accent === "amber" ? parsed.accent : "teal",
     };
   } catch {
@@ -26,23 +30,36 @@ function readPreference(): { mode: ThemeMode; accent: AccentPalette } {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreference] = useState(readPreference);
+  const { profile, ready } = useAuth();
+  const key = storageKey(profile?.id);
+  const [preference, setPreference] = useState(() => readPreference(key));
+  const [loadedKey, setLoadedKey] = useState(key);
+
+  useEffect(() => {
+    if (!ready) return;
+    setPreference(readPreference(key));
+    setLoadedKey(key);
+  }, [key, ready]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = preference.mode;
     document.documentElement.dataset.accent = preference.accent;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(preference));
-  }, [preference]);
+    if (ready && loadedKey === key) localStorage.setItem(key, JSON.stringify(preference));
+  }, [preference, key, loadedKey, ready]);
+
+  const setMode = useCallback((mode: ThemeMode) => {
+    setPreference((current) => ({ ...current, mode }));
+  }, []);
 
   const toggleMode = useCallback(() => {
-    setPreference((current) => ({ ...current, mode: current.mode === "light" ? "dark" : "light" }));
+    setPreference((current) => ({ ...current, mode: current.mode === "dark" ? "light" : "dark" }));
   }, []);
 
   const setAccent = useCallback((accent: AccentPalette) => {
     setPreference((current) => ({ ...current, accent }));
   }, []);
 
-  const value = useMemo(() => ({ ...preference, toggleMode, setAccent }), [preference, toggleMode, setAccent]);
+  const value = useMemo(() => ({ ...preference, setMode, toggleMode, setAccent }), [preference, setMode, toggleMode, setAccent]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

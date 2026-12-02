@@ -8,6 +8,7 @@ import { IntroSplash } from "../components/IntroSplash";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { Overview } from "../pages/Overview";
+import { Settings } from "../pages/Settings";
 // @ts-ignore CSS is loaded by the bundler; TypeScript has no declaration for it.
 import "./StudyLayout.css";
 
@@ -24,6 +25,7 @@ const navigation = [
 function CurrentPage() {
   const { pathname } = useLocation();
   if (pathname === "/") return <Overview />;
+  if (pathname === "/settings") return <Settings />;
   const page = navigation.find((item) => item.to === pathname) || {
     to: pathname,
     label: pathname === "/subscription" ? "Subscription" : pathname === "/pricing" ? "Plans and billing" : "Cognify",
