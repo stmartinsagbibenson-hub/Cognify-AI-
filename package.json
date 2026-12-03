@@ -11,11 +11,14 @@
     "dev:web": "npm run dev --prefix web",
     "build": "npm run build --prefix api && npm run build --prefix web",
     "typecheck": "npm run typecheck --prefix api && npm run typecheck --prefix web",
-    "doctor": "node check-config.mjs",
+    "doctor": "npm --prefix api run doctor",
+    "check-config": "npm --prefix api run check-config",
     "smoke": "node scripts/smoke-test.mjs",
-    "email:test": "node scripts/send-test-email.mjs",
-    "webhook:test": "node scripts/send-test-webhook.mjs",
-    "db:backup": "node scripts/backup-db.mjs"
+    "email:test": "npm --prefix api run email:test --",
+    "send-test-email": "npm --prefix api run send-test-email --",
+    "webhook:test": "npm --prefix api run webhook:test --",
+    "db:backup": "npm --prefix api run db:backup --",
+    "backup-db": "npm --prefix api run backup-db --"
   },
   "engines": {
     "node": ">=22.13"

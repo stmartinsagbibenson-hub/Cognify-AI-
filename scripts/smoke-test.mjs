@@ -67,11 +67,11 @@ async function call(origin, route, { method = "GET", cookie = "", body, headers 
   return { response, json, text };
 }
 
-async function waitForHealth(origin) {
+async function waitForHealth(origin, candidate = serverProcess) {
   const end = Date.now() + 12_000;
   let lastResult = "no response";
   while (Date.now() < end) {
-    if (serverProcess.exitCode !== null) throw new Error("API exited during startup.");
+    if (candidate.exitCode !== null) throw new Error("API exited during startup.");
     try {
       const response = await fetch(origin + "/healthz", { signal: AbortSignal.timeout(500) });
       lastResult = "HTTP " + response.status + ": " + await response.text();
@@ -94,6 +94,82 @@ async function signupAndVerify(origin, email, name, accountType = "individual") 
   const token = tokenFromMail(capture.emails.at(-1), "verifyEmail");
   const verification = await call(origin, "/api/auth/verify-email", { method: "POST", body: { token } });
   assert(verification.response.status === 200 && verification.json.verified, "Email verification failed.");
+}
+
+async function developmentAuthLinkSmoke() {
+  const port = await unusedPort();
+  const origin = "http://127.0.0.1:" + port;
+  const email = "smoke-dev-links@example.com";
+  const child = spawn(process.execPath, ["api/dist/server.js"], {
+    cwd: ROOT,
+    env: {
+      PATH: process.env.PATH || "",
+      SystemRoot: process.env.SystemRoot || "",
+      WINDIR: process.env.WINDIR || "",
+      TEMP: process.env.TEMP || os.tmpdir(),
+      TMP: process.env.TMP || os.tmpdir(),
+      NODE_ENV: "development",
+      NODE_OPTIONS: "--import=./scripts/provider-mocks.mjs",
+      API_PORT: String(port),
+      PORT: String(port),
+      API_HOST: "127.0.0.1",
+      HOST: "127.0.0.1",
+      APP_URL: origin,
+      DATABASE_PATH: path.join(tempDir, "dev-auth-links.sqlite"),
+      SKIP_LEGACY_ACCOUNT_IMPORT: "true",
+      EMAIL_PROVIDER: "resend",
+      RESEND_API_KEY: "smoke-local-resend-key",
+      EMAIL_FROM: "Cognify <hello@cognify.invalid>",
+      SMOKE_CAPTURE_PATH: capturePath,
+      SMOKE_RESEND_FAIL: "true",
+      DEV_LOG_AUTH_LINKS: "true",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  let errors = "";
+  child.stdout.on("data", (chunk) => { output = (output + chunk.toString()).slice(-8_000); });
+  child.stderr.on("data", (chunk) => { errors = (errors + chunk.toString()).slice(-8_000); });
+
+  try {
+    await waitForHealth(origin, child);
+    const signup = await call(origin, "/api/auth/signup", {
+      method: "POST",
+      body: { email, name: "Development Link Smoke", password: "smoke-password-123", level: "simple" },
+    });
+    assert(signup.response.status === 201 && signup.json.verificationEmailStatus === "failed", "Development signup did not retain terminal verification logging after mocked delivery failed.");
+    const verificationLine = output.split(/\r?\n/).find((line) => line.includes("[dev] Email verification link for " + email + ": "));
+    const verificationToken = verificationLine?.match(/#verifyEmail=([a-f0-9]{64})/i)?.[1];
+    assert(verificationToken, "Development API terminal did not contain a usable verification link.");
+    const verified = await call(origin, "/api/auth/verify-email", { method: "POST", body: { token: verificationToken } });
+    assert(verified.response.status === 200 && verified.json.verified, "Development terminal verification link did not work.");
+
+    const resetRequest = await call(origin, "/api/auth/request-password-reset", { method: "POST", body: { email } });
+    assert(resetRequest.response.status === 200, "Development password reset did not accept terminal-link mode.");
+    const resetLine = output.split(/\r?\n/).find((line) => line.includes("[dev] Password reset link for " + email + ": "));
+    const resetToken = resetLine?.match(/#resetPassword=([a-f0-9]{64})/i)?.[1];
+    assert(resetToken, "Development API terminal did not contain a password-reset link.");
+    const reset = await call(origin, "/api/auth/reset-password", {
+      method: "POST", body: { token: resetToken, password: "smoke-password-reset-123" },
+    });
+    const loginAfterReset = await call(origin, "/api/auth/login", {
+      method: "POST", body: { email, password: "smoke-password-reset-123" },
+    });
+    assert(reset.response.status === 200 && reset.json.reset && loginAfterReset.response.status === 200,
+      "Development terminal password-reset link did not complete the reset flow.");
+    console.log("PASS development-only verification and password-reset links work after mocked Resend delivery failures.");
+  } catch (error) {
+    if (errors.trim()) console.error("Development API errors:\n" + errors.trim());
+    throw error;
+  } finally {
+    if (child.exitCode === null) {
+      child.kill("SIGTERM");
+      await Promise.race([
+        new Promise((resolve) => child.once("exit", resolve)),
+        new Promise((resolve) => setTimeout(resolve, 5_000)),
+      ]);
+    }
+  }
 }
 
 async function login(origin, email, password) {
@@ -147,6 +223,7 @@ async function run() {
     EMAIL_PROVIDER: "resend",
     RESEND_API_KEY: "smoke-resend-key",
     EMAIL_FROM: "Cognify <hello@cognify.invalid>",
+    DEV_LOG_AUTH_LINKS: "true",
     PAYMENT_PROVIDER: "paystack",
     PAYSTACK_MODE: "test",
     PAYSTACK_SECRET_KEY: smokeSecret,
@@ -181,6 +258,8 @@ async function run() {
     && (invalidProduction.stdout + invalidProduction.stderr).includes("Cognify API startup configuration is invalid")
     && !existsSync(guardedDatabasePath), "Invalid production config was not rejected before SQLite opened.");
   console.log("PASS production config validation fails before opening SQLite.");
+
+  await developmentAuthLinkSmoke();
 
   serverProcess = spawn(process.execPath, ["api/dist/server.js"], {
     cwd: ROOT,
@@ -223,6 +302,24 @@ async function run() {
 
   await signupAndVerify(origin, "smoke-admin@example.com", "Smoke Admin");
   const admin = await login(origin, "smoke-admin@example.com", "smoke-password-123");
+  await signupAndVerify(origin, "smoke-reset@example.com", "Smoke Reset");
+  const resetRequest = await call(origin, "/api/auth/request-password-reset", {
+    method: "POST", body: { email: "smoke-reset@example.com" },
+  });
+  const resetCapture = await readCapture();
+  const resetToken = tokenFromMail(resetCapture.emails.at(-1), "resetPassword");
+  const resetResult = await call(origin, "/api/auth/reset-password", {
+    method: "POST", body: { token: resetToken, password: "smoke-reset-password-123" },
+  });
+  assert(resetRequest.response.status === 200 && resetResult.response.status === 200 && resetResult.json.reset,
+    "Production mocked password-reset delivery or token use failed.");
+  const resetLogin = await call(origin, "/api/auth/login", {
+    method: "POST", body: { email: "smoke-reset@example.com", password: "smoke-reset-password-123" },
+  });
+  assert(resetLogin.response.status === 200, "Password reset did not update the account password.");
+  assert(!stdout.includes("[dev] Email verification link") && !stdout.includes("[dev] Password reset link"),
+    "Production emitted a development auth link despite DEV_LOG_AUTH_LINKS=true.");
+  console.log("PASS production ignores DEV_LOG_AUTH_LINKS and mock email password reset works.");
   const profile = await call(origin, "/api/profile", {
     method: "POST", cookie: admin.cookie,
     body: { name: "Smoke Learner", level: "balanced", subjects: ["Mathematics", "Biology"] },

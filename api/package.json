@@ -7,7 +7,14 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --project tsconfig.scripts.json",
+    "doctor": "node scripts/doctor.mjs",
+    "check-config": "node scripts/doctor.mjs",
+    "email:test": "tsx scripts/send-test-email.ts",
+    "send-test-email": "tsx scripts/send-test-email.ts",
+    "db:backup": "node scripts/backup-db.mjs",
+    "backup-db": "node scripts/backup-db.mjs",
+    "webhook:test": "node scripts/send-test-webhook.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

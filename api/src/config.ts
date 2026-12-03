@@ -22,9 +22,9 @@ export const config = {
   port: apiPort,
   nodeEnv: process.env.NODE_ENV || "development",
   isProduction,
-  // Local developers can inspect verification links in the API terminal. Staging and production never log them.
-  logVerificationLinks: (process.env.NODE_ENV || "development") === "development"
-    && process.env.DEV_LOG_VERIFICATION_LINKS !== "false",
+  // Auth links contain single-use credentials. Only explicit local development can log them.
+  logAuthLinks: !isProduction && (process.env.NODE_ENV || "development") === "development"
+    && process.env.DEV_LOG_AUTH_LINKS === "true",
   trustProxy: process.env.TRUST_PROXY === "true",
   cookieSecure: process.env.COOKIE_SECURE,
   publicAppOrigin: (() => {

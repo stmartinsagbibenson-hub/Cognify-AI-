@@ -83,7 +83,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     }
     if (!name || name.length > 40) return badRequest(reply, "Enter a name that is 1 to 40 characters long.");
     if (getUserByEmail(email)) return reply.code(409).send({ error: "That email already has an account. Sign in instead." });
-    if (!emailService.configured && !config.logVerificationLinks) return reply.code(503).send({ error: "Email verification is not configured yet. Please try again later." });
+    if (!emailService.configured && !config.logAuthLinks) return reply.code(503).send({ error: "Email verification is not configured yet. Please try again later." });
 
     const salt = randomBytes(16).toString("hex");
     const hash = await passwordDigest(password, salt);
@@ -166,7 +166,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     const parsed = emailOnlySchema.safeParse(request.body);
     const email = parsed.success ? parsed.data.email.trim().toLowerCase() : "";
     const generic = { message: "If this profile needs verification, a fresh link has been sent." };
-    if (!emailService.configured && !config.logVerificationLinks) return reply.code(503).send({ error: "Email verification is not configured yet. Please try again later." });
+    if (!emailService.configured && !config.logAuthLinks) return reply.code(503).send({ error: "Email verification is not configured yet. Please try again later." });
     if (!isValidEmailAddress(email)) return reply.send(generic);
     const user = db.prepare(`SELECT id,name,email,email_verified AS emailVerified,
       email_verification_sent_at AS sentAt FROM users WHERE email=? COLLATE NOCASE LIMIT 1`).get(email) as (Pick<UserRow, "id" | "name" | "email"> & { emailVerified: number; sentAt: string | null }) | undefined;
@@ -189,7 +189,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     const parsed = emailOnlySchema.safeParse(request.body);
     const email = parsed.success ? parsed.data.email.trim().toLowerCase() : "";
     const generic = { message: "If a verified Cognify profile exists for that address, a password reset link has been sent." };
-    if (!emailService.configured) return reply.code(503).send({ error: "Password reset email is not configured yet. Please try again later." });
+    if (!emailService.configured && !config.logAuthLinks) return reply.code(503).send({ error: "Password reset email is not configured yet. Please try again later." });
     if (!isValidEmailAddress(email)) return reply.send(generic);
     const user = db.prepare("SELECT id FROM users WHERE email=? COLLATE NOCASE AND email_verified=1 LIMIT 1").get(email) as { id: string } | undefined;
     if (!user) return reply.send(generic);
@@ -205,9 +205,9 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       .run(user.id, tokenHash(token), new Date(Date.now() + 60 * 60_000).toISOString(), now);
     try {
       const status = await sendPasswordResetEmail(fullUser, token);
-      if (status !== "sent") db.prepare("DELETE FROM password_resets WHERE user_id=? AND token_hash=?").run(user.id, tokenHash(token));
+      if (status !== "sent" && status !== "logged") db.prepare("DELETE FROM password_resets WHERE user_id=? AND token_hash=?").run(user.id, tokenHash(token));
     } catch (error) {
-      db.prepare("DELETE FROM password_resets WHERE user_id=? AND token_hash=?").run(user.id, tokenHash(token));
+      if (!config.logAuthLinks) db.prepare("DELETE FROM password_resets WHERE user_id=? AND token_hash=?").run(user.id, tokenHash(token));
       request.log.warn({ errorName: error instanceof Error ? error.name : "provider error" }, "Password reset email delivery failed");
     }
     return reply.send(generic);

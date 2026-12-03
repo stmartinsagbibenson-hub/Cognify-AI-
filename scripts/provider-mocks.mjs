@@ -46,6 +46,7 @@ globalThis.fetch = async (input, options = {}) => {
   const body = typeof options.body === "string" ? options.body : "";
 
   if (url.hostname === "api.resend.com" && url.pathname === "/emails") {
+    if (process.env.SMOKE_RESEND_FAIL === "true") return jsonResponse({ message: "simulated failure" }, 500);
     await saveEmail(JSON.parse(body));
     return jsonResponse({ id: "email_smoke_accepted" });
   }

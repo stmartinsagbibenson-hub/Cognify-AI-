@@ -47,10 +47,10 @@ export async function sendVerificationEmail(user: UserRow, token: string) {
   const url = new URL("/", config.publicAppOrigin);
   url.hash = new URLSearchParams({ verifyEmail: token }).toString();
   const link = url.toString();
-  if (config.logVerificationLinks) {
+  if (config.logAuthLinks) {
     console.info(`[dev] Email verification link for ${user.email}: ${link}`);
   }
-  if (!emailService.configured) return config.logVerificationLinks ? "logged" : "not_configured";
+  if (!emailService.configured) return config.logAuthLinks ? "logged" : "not_configured";
   const result = await emailService.send({
     to: user.email,
     subject: "Verify your Cognify email address",
@@ -76,11 +76,14 @@ export async function sendWelcomeEmail(user: UserRow) {
 }
 
 export async function sendPasswordResetEmail(user: UserRow, token: string) {
-  if (!emailService.configured) return "not_configured";
   const name = firstName(user);
   const url = new URL("/", config.publicAppOrigin);
   url.hash = new URLSearchParams({ resetPassword: token }).toString();
   const link = url.toString();
+  if (config.logAuthLinks) {
+    console.info(`[dev] Password reset link for ${user.email}: ${link}`);
+  }
+  if (!emailService.configured) return config.logAuthLinks ? "logged" : "not_configured";
   const result = await emailService.send({
     to: user.email,
     subject: "Reset your Cognify password",

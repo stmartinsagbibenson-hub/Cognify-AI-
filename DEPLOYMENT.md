@@ -20,7 +20,7 @@ Set these values in the host's secret/environment settings. Do not copy real val
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Production OAuth web client values. |
 | `GROQ_API_KEY` | Server-side AI key. |
 | `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM` | Use `resend`, a Resend API key, and a sender on the verified domain. |
-| `DEV_LOG_VERIFICATION_LINKS` | Development only; production always disables verification-link logging. |
+| `DEV_LOG_AUTH_LINKS` | Set to `true` only for local development to log verification and password-reset links in the API terminal. Production always disables auth-link logging. |
 | `PAYMENT_PROVIDER`, `PAYSTACK_MODE`, `PAYSTACK_SECRET_KEY` | The current React/Fastify adapter supports Paystack test mode only. Do not configure a live key or run real payments. |
 | `PAYSTACK_PLAN_CODE` | Optional Paystack test plan code; leave blank to let Cognify create a monthly NGN test plan. Do not configure a live plan code. |
 | `ADMIN_EMAIL`, `ADMIN_ACCESS_KEY` | The admin account address and a private key of at least 32 characters. Generate with `openssl rand -hex 32`. |

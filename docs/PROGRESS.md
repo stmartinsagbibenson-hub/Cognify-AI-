@@ -30,7 +30,8 @@ Phase 14 (production verification and cleanup) is implemented and code-verified.
 - Fastify serves `web/dist`, serves the React assets with content types, falls back to the SPA entry for browser routes, keeps unknown API/auth routes as JSON 404s, and keeps `/healthz` backed by SQLite.
 - Docker builds both bundles and runs the Fastify API with the existing port and environment variable names. The default database path remains `/app/data/cognify.sqlite` in the container.
 - The development API defaults to port 3000, matching the Vite proxy. Production reads environment variables injected by the host; it does not load the root `.env` file.
-- Local development can log email verification links when no email provider is configured; the option is limited to development mode.
+- Local development can explicitly enable verification and password-reset link logging with `DEV_LOG_AUTH_LINKS=true`; production always disables it. The API doctor reports the configured email provider without revealing credential values.
+- API-local helper commands now cover `doctor`/`check-config`, `email:test`, `db:backup`, and `webhook:test`; root npm scripts forward to them. These helpers use the React/Fastify API configuration and do not import old root server modules.
 - The React intro is a timed, token-driven splash; it does not request the legacy video. The original root video remains untouched.
 - The school Premium Plus plan setting now reads/writes the canonical key and accepts the legacy key as a fallback. School activity details and student active-day totals are returned in displayable forms.
 - The README run instructions now describe the API/web split.
@@ -44,7 +45,7 @@ npm ci --prefix api
 npm ci --prefix web
 ```
 
-For local development, the API loads the root `.env` file. Start both services from the repository root with `npm run dev`, or separately with `npm run dev:api` and `npm run dev:web`. Fastify defaults to port 3000 and Vite defaults to port 5173; Vite proxies API requests to Fastify. Open `http://localhost:5173`.
+For local development, the API loads the root `.env` file. Start both services from the repository root with `npm run dev`, or separately with `cd api; npm run dev` and `cd web; npm run dev`. API helper commands can also be run from `api/`: `npm run doctor`, `npm run email:test -- you@example.com`, `npm run db:backup`, and `npm run webhook:test -- http://localhost:3000`. Fastify defaults to port 3000 and Vite defaults to port 5173; Vite proxies API requests to Fastify. Open `http://localhost:5173`.
 
 For a production-mode local run, build first with `npm run build`, set the required production environment variables in the process environment, then run `npm start`. Fastify listens on `PORT` (default 3000) and serves `web/dist`. Production startup requires an HTTPS `APP_URL`, `HOST=0.0.0.0`, secure cookies, email settings, Google OAuth credentials, Groq credentials, and admin settings. `DATABASE_PATH` remains configurable; the container default is `/app/data/cognify.sqlite`.
 
@@ -52,13 +53,14 @@ Run `npm run typecheck`, `npm run build`, and `npm run smoke` from the root. The
 
 ## Verification results
 
-- `npm run typecheck` — passed for API and web.
-- `npm run build` — passed for API and web; Vite built 2,696 modules.
-- `npm run smoke` — passed in production mode. It checked startup config rejection before SQLite opens, `/healthz`, React assets and favicon, SPA routes and API 404 behavior, account login/profile/settings, overview and planner data, Tutor, practice, flashcards, Premium checkout, signed and rejected Paystack webhooks, admin unlock, school checkout, student access, forced password change, and structured school activity. Google OAuth was configured in the mock environment but OAuth sign-in itself was not exercised.
-- The smoke suite uses mocked providers and fake test credentials. No live provider calls or real secrets were used. The webhook signature validation and duplicate-event handling passed.
+- `npm run typecheck` — passed for API source, the API email helper, and web.
+- `npm run build` — passed for API and web; Vite built 2,697 modules.
+- `npm run smoke` — passed in production mode. It checked development verification/password-reset link logging when mocked Resend delivery fails, production suppression even with `DEV_LOG_AUTH_LINKS=true`, password reset through the mocked email provider, startup config rejection before SQLite opens, `/healthz`, React assets and SPA routes, account login/profile/settings, overview and planner data, Tutor, practice, flashcards, Premium checkout, signed and rejected Paystack webhooks, admin unlock, school checkout, student access, forced password change, and structured school activity. Google OAuth was configured in the mock environment but OAuth sign-in itself was not exercised.
+- The API-local backup helper passed against an isolated temporary SQLite database. No live-database backup or real provider send was performed.
+- The production smoke flows use mocked providers and fake test credentials; no live provider calls were made. The webhook signature validation and duplicate-event handling passed.
 - The current API payment adapter accepts Paystack test mode only. Live payment support is open and must not be configured or used yet.
 - Browser based interaction checks for the listed screens were not completed: the desktop computer-use tool stopped because it could not establish the active browser URL with enough confidence. The HTTP smoke verifies route delivery and API behavior, but does not verify visual layout or button interactions. Docker image build was not run.
-- No live database, schema, `.env`, `data/`, `backups/`, or `node_modules` contents were read or changed.
+- The doctor loaded the root `.env` through dotenv to report only sanitized provider/configuration status; it printed no credential values. No live database/schema or files under `data/`, `backups/`, or `node_modules` were read or changed.
 
 ## Plan findings audit
 
@@ -76,7 +78,7 @@ Run `npm run typecheck`, `npm run build`, and `npm run smoke` from the root. The
 | 10 | Competing legacy navigation/data layers and JAMB placeholders | The rebuilt app uses React Router and API-backed data. JAMB still uses a local sample bank/history as described in the plan; no external JAMB question source is configured. |
 | 11 | Overview showed hardcoded metrics | Overview metrics and week chart use API-backed study progress; smoke confirmed saved weekly minutes are returned. Practice sample questions remain an explicit fallback. |
 | 12 | Monolithic files and dead backups | New React/Fastify code is split by feature. Old files and backups are retained pending approval; no deletion was performed. |
-| 13 | Schema and validation logic was split | The rebuilt API centralizes SQLite access and request validation. Legacy root modules remain for old utility scripts and have not been removed. |
+| 13 | Schema and validation logic was split | The rebuilt API centralizes SQLite access and request validation. Legacy root modules and helper files remain on disk but the root helper commands now forward to API-local scripts. |
 
 ## Old-file cleanup inventory (approval required)
 
@@ -84,7 +86,7 @@ No deletion has been made. These are cleanup candidates after approval:
 
 - Known unused or backup candidates from the migration plan: `billing-original.css`, `school-dashboard.css`, `server.backup.mjs`, `scripts/smoke-test.backup.mjs`, `scripts/smoke-test.mjs.backup-20261129-231814`, and the old `backups/` snapshot directory. The directory contents were not enumerated.
 - The old browser app is no longer part of the React production runtime: `index.html`, `app.js`, `pages.js`, `styles.css`, `markdown.css`, `pages.css`, `intro.css`, `intro.js`, `billing.html`, `billing.js`, `billing.css`, `favicon.svg`, and `cognify-intro.mp4`. The legacy root server still serves these files if invoked manually, so retire this set together with that legacy entry point if they are approved for removal. The root video remains untouched; a previously tracked public copy remains unused until cleanup is approved.
-- `server.mjs`, `config.mjs`, `env.mjs`, `database.mjs`, `auth-extras.mjs`, `email-provider.mjs`, `payment-provider.mjs`, and `check-config.mjs` form the legacy server/helper dependency set. Root `doctor`, `email:test`, `db:backup`, and `webhook:test` still depend on some of these modules. They are not safe to remove independently; first migrate those helper scripts or explicitly retire them as a group.
+- `server.mjs`, `config.mjs`, `env.mjs`, `database.mjs`, `auth-extras.mjs`, `email-provider.mjs`, `payment-provider.mjs`, and `check-config.mjs` are legacy server/helper files. The active root helper commands now forward to API-local scripts; the old files remain untouched pending approval.
 - `INSTALL.txt` is a legacy install note referring to the old server and should be reviewed with the legacy server group.
 
 Wait for approval before deleting any listed file or directory.

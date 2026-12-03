@@ -15,6 +15,10 @@ Cognify uses Node.js 22.13 or later and has a React/Vite frontend in `web/` with
 5. Run `npm run dev` to start Fastify on port 3000 and Vite on port 5173, or run `npm run dev:api` and `npm run dev:web` separately.
 6. Open [http://localhost:5173](http://localhost:5173) in development. Vite proxies API requests to Fastify.
 
+### Local API helpers
+
+Run these from `api/` with `npm run doctor`, `npm run email:test -- you@example.com`, `npm run db:backup`, or `npm run webhook:test -- http://localhost:3000`. The same commands are available through root npm scripts. The API doctor reports whether Resend is selected and configured without printing credential values.
+
 For a production build, run `npm run typecheck` and `npm run build`, provide the required production environment variables, then run `npm start`. Fastify serves `web/dist`, provides the SPA route fallback, and exposes `/healthz`. `npm run smoke` checks the production-mode app with an isolated temporary database and mocked providers. The Dockerfile builds the same API and web bundles.
 
 Google sign-in requests only the OpenID Connect `openid email profile` scopes. The server checks Google's signed identity token before creating or linking a Cognify profile. See Google's [OpenID Connect documentation](https://developers.google.com/identity/openid-connect/openid-connect) and [web server OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server).
@@ -35,7 +39,7 @@ Signup checks email syntax in the browser and server, then sends a single-use ve
 
 Resend sends verification and welcome messages through its [email API](https://resend.com/docs/api-reference/emails/send); keep the API key in the server environment and never put it in browser code. Verification tokens are stored as hashes and removed after use or expiry.
 
-In development, `DEV_LOG_VERIFICATION_LINKS` defaults to `true` and prints verification links in the API terminal so local accounts can be verified without email delivery. Set it to `false` to suppress those links. This logging is enabled only when `NODE_ENV=development` and is always off in production; if Resend is configured, the API still sends the email through Resend.
+For local development, set `DEV_LOG_AUTH_LINKS=true` in the root `.env`, then start the API with `cd api` and `npm run dev`. Verification and password-reset links print in that API terminal as `[dev] Email verification link ...` and `[dev] Password reset link ...`. The option defaults to off, works only in development, and is always off in production even if the variable is set to `true`. If Resend is configured, the API still attempts email delivery. Keep terminal links private because each contains a single-use token.
 
 Students can request a password reset from the sign-in window. Reset links are single-use, expire after one hour, and signing in is required again on every device after a password change. This uses the same Resend sender configuration.
 
