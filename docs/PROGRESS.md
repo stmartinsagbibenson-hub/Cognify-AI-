@@ -1,6 +1,6 @@
 # Cognify rebuild progress
 
-Updated 2026-12-03. Work is on `react-rebuild`; no changes have been made to `main`, and no old files have been deleted.
+Updated 2026-12-03. Work is on `react-rebuild`; no changes have been made to `main`. The approved legacy-file cleanup is committed as `11349bc` and pushed to `origin/react-rebuild`.
 
 ## Phase status
 
@@ -22,7 +22,7 @@ Phases 1–13 are committed on `react-rebuild`:
 | 12. School Portal | `53893e1` |
 | 13. Admin Panel | `45e744c` |
 
-Phase 14 (production verification and cleanup) is implemented and code-verified. The manual browser interaction pass and approval-gated old-file cleanup remain open. The migration plan has 13 numbered findings, although the request refers to 12; all 13 are tracked below.
+Phase 14 (production verification and approved cleanup) is implemented and code-verified. The manual browser interaction pass and Docker image build remain unverified. The migration plan has 13 numbered findings, although the request refers to 12; all 13 are tracked below.
 
 ## Phase 14 changes
 
@@ -31,7 +31,7 @@ Phase 14 (production verification and cleanup) is implemented and code-verified.
 - Docker builds both bundles and runs the Fastify API with the existing port and environment variable names. The default database path remains `/app/data/cognify.sqlite` in the container.
 - The development API defaults to port 3000, matching the Vite proxy. Production reads environment variables injected by the host; it does not load the root `.env` file.
 - Local development can explicitly enable verification and password-reset link logging with `DEV_LOG_AUTH_LINKS=true`; production always disables it. The API doctor reports the configured email provider without revealing credential values.
-- API-local helper commands now cover `doctor`/`check-config`, `email:test`, `db:backup`, and `webhook:test`; root npm scripts forward to them. These helpers use the React/Fastify API configuration and do not import old root server modules.
+- API-local helper commands now cover `doctor`/`check-config`, `send-test-email`/`email:test`, `backup-db`/`db:backup`, `webhook:test`, and `smoke`; root npm scripts forward to them. These helpers use the React/Fastify API configuration and do not import old root server modules.
 - The React intro is a timed, token-driven splash; it does not request the legacy video. The original root video remains untouched.
 - The visual refresh uses the Harmattan palette and self-hosted Fraunces/DM Sans fonts. Tokenized liquid glass is applied to the login card, navigation, controls, Overview hero and stats, and JAMB timer; dense study and billing content stays on solid surfaces. Reduced-transparency and unsupported-blur fallbacks use solid surfaces.
 - The school Premium Plus plan setting now reads/writes the canonical key and accepts the legacy key as a fallback. School activity details and student active-day totals are returned in displayable forms.
@@ -55,14 +55,13 @@ Run `npm run typecheck`, `npm run build`, and `npm run smoke` from the root. The
 ## Verification results
 
 - `npm run typecheck` — passed for API source, the API email helper, and web.
-- `npm run build` — passed for API and web; Vite built 2,697 modules.
-- `npm run smoke` — passed in production mode. It checked development verification/password-reset link logging when mocked Resend delivery fails, production suppression even with `DEV_LOG_AUTH_LINKS=true`, password reset through the mocked email provider, startup config rejection before SQLite opens, `/healthz`, React assets and SPA routes, account login/profile/settings, overview and planner data, Tutor, practice, flashcards, Premium checkout, signed and rejected Paystack webhooks, admin unlock, school checkout, student access, forced password change, and structured school activity. Google OAuth was configured in the mock environment but OAuth sign-in itself was not exercised.
-- The API-local backup helper passed against an isolated temporary SQLite database. No live-database backup or real provider send was performed.
+- `npm run build` — passed for API and web after cleanup; Vite built 2,699 modules.
+- `npm run smoke` from `api/` — passed after cleanup in production mode. It checked development verification/password-reset link logging when mocked Resend delivery fails, production suppression even with `DEV_LOG_AUTH_LINKS=true`, password reset through the mocked email provider, startup config rejection before SQLite opens, `/healthz`, React assets and SPA routes, account login/profile/settings, overview and planner data, Tutor, practice, flashcards, Premium checkout, signed and rejected Paystack webhooks, admin unlock, school checkout, student access, forced password change, and structured school activity. Google OAuth was configured in the mock environment but OAuth sign-in itself was not exercised.
+- The API-local doctor passed with dummy process environment values and dotenv loading disabled. The API-local test-email command passed against mocked Resend; no real email was sent. The API-local backup helper passed against an isolated temporary SQLite database. No live-database backup or real provider send was performed.
 - The production smoke flows use mocked providers and fake test credentials; no live provider calls were made. The webhook signature validation and duplicate-event handling passed.
 - The current API payment adapter accepts Paystack test mode only. Live payment support is open and must not be configured or used yet.
-- Browser based interaction checks for the listed screens were not completed: the desktop computer-use tool stopped because it could not establish the active browser URL with enough confidence. The HTTP smoke verifies route delivery and API behavior, but does not verify visual layout or button interactions. Docker image build was not run.
-- The refreshed web styles passed typecheck/build. Browser visual review remains open: the local production preview started, but the in-app browser could not reach the preview listener, so desktop/phone rendering was not confirmed here.
-- The doctor loaded the root `.env` through dotenv to report only sanitized provider/configuration status; it printed no credential values. No live database/schema or files under `data/`, `backups/`, or `node_modules` were read or changed.
+- Browser-based desktop/phone interaction checks for the listed screens were not completed. The HTTP smoke verifies route delivery and API behavior, but does not verify visual layout or button interactions. Docker image build was not run.
+- No live database/schema or files under `data/`, `backups/`, or `node_modules` were read or changed during this cleanup pass. All verification used isolated temporary databases and mocked providers.
 
 ## Plan findings audit
 
@@ -79,16 +78,11 @@ Run `npm run typecheck`, `npm run build`, and `npm run smoke` from the root. The
 | 9 | Billing pages did not follow the theme | React billing pages share the app-wide theme variables and preference context; code-reviewed. |
 | 10 | Competing legacy navigation/data layers and JAMB placeholders | The rebuilt app uses React Router and API-backed data. JAMB still uses a local sample bank/history as described in the plan; no external JAMB question source is configured. |
 | 11 | Overview showed hardcoded metrics | Overview metrics and week chart use API-backed study progress; smoke confirmed saved weekly minutes are returned. Practice sample questions remain an explicit fallback. |
-| 12 | Monolithic files and dead backups | New React/Fastify code is split by feature. Old files and backups are retained pending approval; no deletion was performed. |
-| 13 | Schema and validation logic was split | The rebuilt API centralizes SQLite access and request validation. Legacy root modules and helper files remain on disk but the root helper commands now forward to API-local scripts. |
+| 12 | Monolithic files and dead backups | New React/Fastify code is split by feature. The user-approved legacy browser app, server modules, and named backup files were removed in `11349bc`; the `backups/` directory was preserved as requested. |
+| 13 | Schema and validation logic was split | The rebuilt API centralizes SQLite access and request validation. The user-approved legacy root modules were removed; active root helper scripts forward to API-local scripts. |
 
-## Old-file cleanup inventory (approval required)
+## Approved old-file cleanup
 
-No deletion has been made. These are cleanup candidates after approval:
+The user approved deletion of the exact cleanup inventory. Commit `11349bc` removed `billing-original.css`, `school-dashboard.css`, `server.backup.mjs`, `scripts/smoke-test.backup.mjs`, `scripts/smoke-test.mjs.backup-20261129-231814`; the old browser app (`index.html`, `app.js`, `pages.js`, `styles.css`, `markdown.css`, `pages.css`, `intro.css`, `intro.js`, `billing.html`, `billing.js`, `billing.css`, root `favicon.svg`, and `cognify-intro.mp4`); and the old server modules (`server.mjs`, `config.mjs`, `env.mjs`, `database.mjs`, `auth-extras.mjs`, `email-provider.mjs`, `payment-provider.mjs`, and `check-config.mjs`).
 
-- Known unused or backup candidates from the migration plan: `billing-original.css`, `school-dashboard.css`, `server.backup.mjs`, `scripts/smoke-test.backup.mjs`, `scripts/smoke-test.mjs.backup-20261129-231814`, and the old `backups/` snapshot directory. The directory contents were not enumerated.
-- The old browser app is no longer part of the React production runtime: `index.html`, `app.js`, `pages.js`, `styles.css`, `markdown.css`, `pages.css`, `intro.css`, `intro.js`, `billing.html`, `billing.js`, `billing.css`, `favicon.svg`, and `cognify-intro.mp4`. The legacy root server still serves these files if invoked manually, so retire this set together with that legacy entry point if they are approved for removal. The root video remains untouched; a previously tracked public copy remains unused until cleanup is approved.
-- `server.mjs`, `config.mjs`, `env.mjs`, `database.mjs`, `auth-extras.mjs`, `email-provider.mjs`, `payment-provider.mjs`, and `check-config.mjs` are legacy server/helper files. The active root helper commands now forward to API-local scripts; the old files remain untouched pending approval.
-- `INSTALL.txt` is a legacy install note referring to the old server and should be reviewed with the legacy server group.
-
-Wait for approval before deleting any listed file or directory.
+The `backups/` directory, `.env`, `.env.example`, `.gitignore`, `data/`, `docs/`, `scripts/`, `Dockerfile`, `README.md`, `DEPLOYMENT.md`, and root `package.json` were preserved. `INSTALL.txt` remains outside the approved cleanup list and was not changed.
