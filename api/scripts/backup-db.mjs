@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const API_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PROJECT_ROOT = path.resolve(API_ROOT, "..");
-if (process.env.NODE_ENV !== "production") {
+if (process.env.NODE_ENV !== "production" && process.env.COGNIFY_SKIP_DOTENV !== "true") {
   dotenv.config({ path: path.join(PROJECT_ROOT, ".env") });
 }
 
@@ -17,7 +17,10 @@ if (databasePath === ":memory:") throw new Error("A memory-only SQLite database 
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 const defaultDestination = path.join(PROJECT_ROOT, "data", "backups", `cognify-${stamp}.sqlite`);
-const destination = path.resolve(process.argv[2] || defaultDestination);
+const destinationArg = process.argv[2];
+const destination = destinationArg
+  ? path.resolve(PROJECT_ROOT, destinationArg)
+  : defaultDestination;
 if (destination === databasePath) throw new Error("Backup destination must differ from DATABASE_PATH.");
 await stat(databasePath);
 await mkdir(path.dirname(destination), { recursive: true });

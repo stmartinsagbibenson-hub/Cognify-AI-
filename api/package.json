@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit && tsc --project tsconfig.scripts.json",
     "doctor": "node scripts/doctor.mjs",
     "check-config": "node scripts/doctor.mjs",
+    "smoke": "node scripts/smoke-test.mjs",
     "email:test": "tsx scripts/send-test-email.ts",
     "send-test-email": "tsx scripts/send-test-email.ts",
     "db:backup": "node scripts/backup-db.mjs",

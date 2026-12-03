@@ -6,8 +6,10 @@ const currentDir = path.dirname(fileURLToPath(import.meta.url));
 export const projectRoot = path.resolve(currentDir, "..", "..");
 const isProduction = process.env.NODE_ENV === "production";
 
-// Development uses the shared root environment file; production reads injected environment only.
-if (!isProduction) dotenv.config({ path: path.join(projectRoot, ".env") });
+// Development uses the shared root environment file; isolated scripts can opt out without opening it.
+if (!isProduction && process.env.COGNIFY_SKIP_DOTENV !== "true") {
+  dotenv.config({ path: path.join(projectRoot, ".env") });
+}
 
 function parsePort(rawValue: string | undefined, fallback: number): number {
   const parsed = Number.parseInt(rawValue ?? "", 10);

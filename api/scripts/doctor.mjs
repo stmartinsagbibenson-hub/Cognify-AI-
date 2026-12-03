@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const API_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PROJECT_ROOT = path.resolve(API_ROOT, "..");
-if (process.env.NODE_ENV !== "production") {
+if (process.env.NODE_ENV !== "production" && process.env.COGNIFY_SKIP_DOTENV !== "true") {
   dotenv.config({ path: path.join(PROJECT_ROOT, ".env") });
 }
 
@@ -53,6 +53,21 @@ check("Email delivery", emailConfigured, emailReadyMessage, emailMissingMessage)
 
 check("Google sign-in", Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()),
   "OAuth client credentials are present", "set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET");
+const appleValues = [process.env.APPLE_CLIENT_ID, process.env.APPLE_TEAM_ID, process.env.APPLE_KEY_ID, process.env.APPLE_PRIVATE_KEY];
+const appleConfigured = appleValues.every((value) => Boolean(value?.trim()));
+const applePartiallyConfigured = appleValues.some((value) => Boolean(value?.trim()));
+check("Apple sign-in", !applePartiallyConfigured || appleConfigured,
+  appleConfigured ? "OAuth credentials are present" : "optional and not configured",
+  "set APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, and APPLE_PRIVATE_KEY together");
+const smsProvider = (process.env.SMS_PROVIDER || "").trim().toLowerCase();
+const smsConfigured = !smsProvider
+  || (smsProvider === "console" && !production)
+  || (smsProvider === "termii" && Boolean(process.env.TERMII_API_KEY?.trim() && process.env.TERMII_SENDER_ID?.trim()));
+const smsReadyMessage = !smsProvider ? "disabled (optional)"
+  : smsProvider === "console" && !production ? "development console mode"
+    : smsProvider === "termii" ? "Termii credentials are present" : "";
+check("SMS sign-in", smsConfigured, smsReadyMessage,
+  "use SMS_PROVIDER=termii with TERMII_API_KEY and TERMII_SENDER_ID, or disable it");
 check("Groq AI", Boolean(process.env.GROQ_API_KEY?.trim()), "key is present", "set GROQ_API_KEY for live AI tools");
 check("Admin access", validEmail(process.env.ADMIN_EMAIL) && (process.env.ADMIN_ACCESS_KEY || "").length >= 32,
   "email and 32+ character key are present", "set ADMIN_EMAIL and a 32+ character ADMIN_ACCESS_KEY");

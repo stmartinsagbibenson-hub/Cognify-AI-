@@ -13,24 +13,49 @@ Set these values in the host's secret/environment settings. Do not copy real val
 | `NODE_ENV` | `production`; enables production startup validation. |
 | `HOST` | `0.0.0.0` so the host can reach the server. |
 | `PORT` | The port injected by the host, or `3000`. |
+| `API_HOST`, `API_PORT` | Optional API-specific overrides. They take precedence over `HOST` and `PORT`; leave unset on Render unless required. |
 | `APP_URL` | Public HTTPS origin, for example `https://study.example.org`, with no path. OAuth and checkout links derive from it. |
 | `DATABASE_PATH` | Persistent volume path, for example `/app/data/cognify.sqlite`. |
 | `COOKIE_SECURE` | `true` for HTTPS. |
 | `TRUST_PROXY` | Leave `false` unless a trusted proxy overwrites `X-Forwarded-Proto` and `X-Forwarded-For`; set `true` only in that case. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Production OAuth web client values. |
+| `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Optional Sign in with Apple values. Set all four together; encode newlines in the private key as `\n`. |
 | `GROQ_API_KEY` | Server-side AI key. |
 | `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM` | Use `resend`, a Resend API key, and a sender on the verified domain. |
+| `SMS_PROVIDER` | Leave blank to disable phone sign-in or set `termii` for production. `console` is development-only. |
+| `TERMII_API_KEY`, `TERMII_SENDER_ID` | Required when `SMS_PROVIDER=termii`. |
+| `TERMII_BASE_URL`, `TERMII_CHANNEL` | Optional Termii endpoint/channel overrides; defaults are `https://api.ng.termii.com` and `generic`. |
+| `SMS_DAILY_LIMIT`, `OTP_SECRET` | Optional phone-code rate limit and HMAC secret. `OTP_SECRET` falls back to `ADMIN_ACCESS_KEY` when blank. |
 | `DEV_LOG_AUTH_LINKS` | Set to `true` only for local development to log verification and password-reset links in the API terminal. Production always disables auth-link logging. |
 | `PAYMENT_PROVIDER`, `PAYSTACK_MODE`, `PAYSTACK_SECRET_KEY` | The current React/Fastify adapter supports Paystack test mode only. Do not configure a live key or run real payments. |
 | `PAYSTACK_PLAN_CODE` | Optional Paystack test plan code; leave blank to let Cognify create a monthly NGN test plan. Do not configure a live plan code. |
+| `PAYSTACK_PREMIUM_PLUS_PLAN_CODE` | Optional Paystack test plan code override for the school Premium Plus annual plan. |
 | `ADMIN_EMAIL`, `ADMIN_ACCESS_KEY` | The admin account address and a private key of at least 32 characters. Generate with `openssl rand -hex 32`. |
 | `FREE_USAGE_LIMIT`, `PREMIUM_PRICE_NGN` | Initial SQLite settings; the admin page can change them later. |
 | `PUBLIC_APP_URL` | Deprecated compatibility alias. Use `APP_URL`. |
 | `GOOGLE_REDIRECT_URI` | Deprecated. Cognify derives the callback from `APP_URL`; remove this variable. |
 | `ALLOW_PRODUCTION_TEST_EMAIL` | Keep `false`; only temporarily set `true` if the owner explicitly runs the test-email script against production. |
 | `SKIP_LEGACY_ACCOUNT_IMPORT` | Keep unset/false in production. It exists only to isolate automated smoke-test databases. |
+| `COGNIFY_SKIP_DOTENV` | Set `true` only for isolated local helper checks that must not open the root `.env`; normal development leaves it `false`. |
+| `SMOKE_CAPTURE_PATH`, `SMOKE_RESEND_FAIL` | Internal smoke-test controls. Leave blank/false outside the smoke suite. |
 
 The application validates required production email, admin, OAuth, AI, HTTPS origin, secure-cookie, runtime, and port settings before opening the database. Production startup requires canonical `APP_URL`; the old `PUBLIC_APP_URL` name is accepted only as a compatibility fallback outside production. Payment operations currently accept only Paystack test mode with an `sk_test_...` key. Live-mode checkout is not implemented in the React/Fastify rebuild; keep payment launch disabled until it is added and verified.
+
+### Render native Node web service
+
+Use the repository root as the service root directory and select the Node runtime. Render runs the configured build and start commands for a native runtime; the persistent disk is attached at runtime, not during the build. See Render's [deploy command guide](https://render.com/docs/deploys) and [persistent disk guide](https://render.com/docs/disks).
+
+| Render setting | Value |
+| --- | --- |
+| Build Command | `npm ci --prefix api && npm ci --prefix web && npm run build --prefix api && npm run build --prefix web` |
+| Start Command | `npm start` |
+| Health Check Path | `/healthz` |
+| Persistent Disk Mount Path | `/app/data` |
+| `DATABASE_PATH` | `/app/data/cognify.sqlite` |
+| `HOST` | `0.0.0.0` |
+| `PORT` | Keep Render's injected value; Cognify defaults to `3000` when it is absent. |
+
+Keep one service instance while using SQLite. Only files under the attached disk mount survive deploys and restarts. If you choose Render's Docker runtime instead, the Dockerfile builds the same workspaces and supplies its own start command; leave the native Build and Start fields unused.
 
 ### Reverse proxy and HTTPS
 

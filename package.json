@@ -5,7 +5,7 @@
   "type": "module",
   "description": "A friendly student dashboard with step-by-step AI tutoring, study planning and practice.",
   "scripts": {
-    "start": "node api/dist/server.js",
+    "start": "npm run start --prefix api",
     "dev": "node scripts/dev.mjs",
     "dev:api": "npm run dev --prefix api",
     "dev:web": "npm run dev --prefix web",

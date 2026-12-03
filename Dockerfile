@@ -5,6 +5,7 @@ COPY api/package*.json ./api/
 COPY web/package*.json ./web/
 RUN npm ci --prefix api && npm ci --prefix web
 
+# Build only the React/Fastify workspaces; legacy root app and server files are not copied.
 COPY api ./api
 COPY web ./web
 RUN npm run build --prefix api \

@@ -17,9 +17,11 @@ Cognify uses Node.js 22.13 or later and has a React/Vite frontend in `web/` with
 
 ### Local API helpers
 
-Run these from `api/` with `npm run doctor`, `npm run email:test -- you@example.com`, `npm run db:backup`, or `npm run webhook:test -- http://localhost:3000`. The same commands are available through root npm scripts. The API doctor reports whether Resend is selected and configured without printing credential values.
+Run the API helpers from `api/` with `npm run doctor`, `npm run send-test-email -- you@example.com`, `npm run backup-db`, `npm run webhook:test -- http://localhost:3000`, or `npm run smoke`. Aliases are `check-config`, `email:test`, and `db:backup`. The same helpers are available through root npm scripts. The doctor reports provider readiness without printing credential values. `npm run smoke` uses isolated SQLite files and mocked providers; it does not use the root server or browser app.
 
-For a production build, run `npm run typecheck` and `npm run build`, provide the required production environment variables, then run `npm start`. Fastify serves `web/dist`, provides the SPA route fallback, and exposes `/healthz`. `npm run smoke` checks the production-mode app with an isolated temporary database and mocked providers. The Dockerfile builds the same API and web bundles.
+For an isolated helper command that must not load the root `.env`, set `COGNIFY_SKIP_DOTENV=true` in that command's environment. The smoke suite sets this for its development-only auth-link check. Normal local development continues to load `.env` from the repository root.
+
+For a production build, run `npm run typecheck` and `npm run build`, provide the required production environment variables, then run `npm start`. Fastify serves `web/dist`, provides the SPA route fallback, and exposes `/healthz`. The Dockerfile builds the API and web bundles without copying the legacy root app or server. The optional Apple, Termii, and school Premium Plus settings are documented in `.env.example` and `DEPLOYMENT.md`.
 
 Google sign-in requests only the OpenID Connect `openid email profile` scopes. The server checks Google's signed identity token before creating or linking a Cognify profile. See Google's [OpenID Connect documentation](https://developers.google.com/identity/openid-connect/openid-connect) and [web server OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server).
 

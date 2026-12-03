@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const API_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PROJECT_ROOT = path.resolve(API_ROOT, "..");
-if (process.env.NODE_ENV !== "production") {
+if (process.env.NODE_ENV !== "production" && process.env.COGNIFY_SKIP_DOTENV !== "true") {
   dotenv.config({ path: path.join(PROJECT_ROOT, ".env") });
 }
 
