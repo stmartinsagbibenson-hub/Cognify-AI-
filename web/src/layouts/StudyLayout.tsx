@@ -10,7 +10,6 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { useTutor } from "../context/TutorContext";
 import { Overview } from "../pages/Overview";
-import { Practice } from "../pages/Practice";
 import { Settings } from "../pages/Settings";
 // @ts-ignore CSS is loaded by the bundler; TypeScript has no declaration for it.
 import "./StudyLayout.css";
@@ -18,6 +17,8 @@ import "./StudyLayout.css";
 const JambExams = lazy(async () => ({ default: (await import("../pages/JambExams")).JambExams }));
 const Flashcards = lazy(async () => ({ default: (await import("../pages/Flashcards")).Flashcards }));
 const Planner = lazy(async () => ({ default: (await import("../pages/Planner")).Planner }));
+const Subjects = lazy(async () => ({ default: (await import("../pages/Subjects")).Subjects }));
+const PracticePage = lazy(async () => ({ default: (await import("../pages/Practice")).Practice }));
 
 const navigation = [
   { to: "/", label: "Overview", icon: House, description: "Your learning home" },
@@ -32,10 +33,11 @@ const navigation = [
 function CurrentPage() {
   const { pathname } = useLocation();
   if (pathname === "/") return <Overview />;
-  if (pathname === "/practice") return <Practice />;
+  if (pathname === "/practice") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Loading practice</div>}><PracticePage /></Suspense>;
   if (pathname === "/exams") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Preparing JAMB practice</div>}><JambExams /></Suspense>;
   if (pathname === "/flashcards") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Loading your flashcards</div>}><Flashcards /></Suspense>;
   if (pathname === "/planner") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Loading your planner</div>}><Planner /></Suspense>;
+  if (pathname === "/subjects") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Loading your subjects</div>}><Subjects /></Suspense>;
   if (pathname === "/settings") return <Settings />;
   const page = navigation.find((item) => item.to === pathname) || {
     to: pathname,

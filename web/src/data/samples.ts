@@ -54,3 +54,41 @@ export function getSampleQuestions(subject: string, count = 5): { questions: Pra
   }
   return { questions: mixedQuestions(count), mixedFallback: true };
 }
+
+export interface SampleLesson {
+  subject: string;
+  title: string;
+  introduction: string;
+  example: string;
+}
+
+const sampleLessons: Record<string, SampleLesson> = {
+  Mathematics: {
+    subject: "Mathematics",
+    title: "Linear equations",
+    introduction: "An equation says that two sides have the same value. Imagine a balanced seesaw: if you take weight from one side, take the same weight from the other.",
+    example: "Solve 2x + 5 = 13. Subtract 5 from each side to get 2x = 8. Divide each side by 2, so x = 4. Check it: 2 × 4 + 5 = 13.",
+  },
+  Biology: {
+    subject: "Biology",
+    title: "How cells work",
+    introduction: "Cells are the smallest living building blocks. An animal cell has a membrane that controls what moves in and out, a nucleus that stores instructions, and mitochondria that release usable energy.",
+    example: "Think of a cell like a small town: the membrane is its border, the nucleus is its library of plans, and mitochondria are the power stations. Plant cells also have chloroplasts that capture light for photosynthesis.",
+  },
+  Physics: {
+    subject: "Physics",
+    title: "Forces and motion",
+    introduction: "A force is a push or pull. It can change how fast something moves or the direction it travels. Mass is how much matter an object contains.",
+    example: "Newton’s second law is F = m × a. If a 2 kg ball accelerates at 3 m/s², the force is 2 × 3 = 6 newtons. A bigger mass needs a bigger force for the same acceleration.",
+  },
+  English: {
+    subject: "English",
+    title: "Writing a clear paragraph",
+    introduction: "A strong paragraph usually starts with one clear main idea. Supporting details help explain that idea, and an example can make it easier to picture.",
+    example: "Topic sentence: ‘Daily reading can improve vocabulary.’ Detail: readers meet unfamiliar words in context. Example: a student can infer a new word’s meaning from the sentences around it.",
+  },
+};
+
+export function getSampleLesson(subject: string): SampleLesson | null {
+  return sampleLessons[subject] || null;
+}
