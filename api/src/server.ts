@@ -22,6 +22,7 @@ import { tutorRoutes } from "./routes/tutor.js";
 import { billingRoutes } from "./routes/billing.js";
 import { paystackWebhookRoutes } from "./routes/webhooks.js";
 import { schoolRoutes } from "./routes/schools.js";
+import { adminRoutes } from "./routes/admin.js";
 
 /** Builds and configures the API without binding a port. */
 export function buildServer(): FastifyInstance {
@@ -87,6 +88,7 @@ export function buildServer(): FastifyInstance {
   app.register(tutorRoutes);
   app.register(billingRoutes);
   app.register(schoolRoutes);
+  app.register(adminRoutes);
   app.register(paystackWebhookRoutes);
   app.register(googleAuthRoutes);
   app.register(appleAuthRoutes);

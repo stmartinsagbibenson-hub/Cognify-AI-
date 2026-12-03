@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, CalendarDays, ChevronDown, GraduationCap, House, Layers3, Moon, Settings2, Sparkles, Sun, Target, LogOut, LoaderCircle, School } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronDown, GraduationCap, House, Layers3, Moon, Settings2, Sparkles, Sun, Target, LogOut, LoaderCircle, School, ShieldCheck } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { AuthModal } from "../components/AuthModal";
@@ -23,6 +23,7 @@ const PricingPage = lazy(async () => ({ default: (await import("../pages/Pricing
 const SubscriptionPage = lazy(async () => ({ default: (await import("../pages/Subscription")).Subscription }));
 const PaymentResultPage = lazy(async () => ({ default: (await import("../pages/PaymentResult")).PaymentResult }));
 const SchoolDashboardPage = lazy(async () => ({ default: (await import("../pages/SchoolDashboard")).SchoolDashboard }));
+const AdminPage = lazy(async () => ({ default: (await import("../pages/Admin")).Admin }));
 
 const navigation = [
   { to: "/", label: "Overview", icon: House, description: "Your learning home" },
@@ -46,6 +47,7 @@ function CurrentPage() {
   if (pathname === "/subscription") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Loading subscription</div>}><SubscriptionPage /></Suspense>;
   if (pathname === "/payment/success") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Checking payment</div>}><PaymentResultPage /></Suspense>;
   if (pathname === "/school") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Loading school portal</div>}><SchoolDashboardPage /></Suspense>;
+  if (pathname === "/admin") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Loading administration</div>}><AdminPage /></Suspense>;
   if (pathname === "/settings") return <Settings />;
   const page = navigation.find((item) => item.to === pathname) || {
     to: pathname,
@@ -72,9 +74,13 @@ export function StudyLayout() {
   const { openTutor } = useTutor();
   const [menuOpen, setMenuOpen] = useState(false);
   const [signOutError, setSignOutError] = useState("");
-  const visibleNavigation = profile && (profile.accountType === "school_admin" || profile.accountType === "school_student")
-    ? [...navigation, { to: "/school", label: "School portal", icon: School, description: "Your school workspace" }]
-    : navigation;
+  const visibleNavigation = [
+    ...navigation,
+    ...(profile && (profile.accountType === "school_admin" || profile.accountType === "school_student")
+      ? [{ to: "/school", label: "School portal", icon: School, description: "Your school workspace" }]
+      : []),
+    ...(profile?.billing.isAdmin ? [{ to: "/admin", label: "Admin panel", icon: ShieldCheck, description: "Platform administration" }] : []),
+  ];
 
   const doSignOut = async () => {
     setSignOutError("");
