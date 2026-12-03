@@ -5,11 +5,17 @@ import { db } from "../database.js";
 import { paymentProvider } from "../services/payment.js";
 import { processPendingPaystackWebhooks } from "./billing.js";
 
+const scheduledWork = new Set<Promise<void>>();
+
 declare module "fastify" {
   interface FastifyRequest { paystackRawBody?: Buffer }
 }
 
 export const paystackWebhookRoutes = async (app: FastifyInstance): Promise<void> => {
+  app.addHook("onClose", async () => {
+    await Promise.all([...scheduledWork]);
+  });
+
   app.addHook("preParsing", (request, _reply, payload, done) => {
     const pathname = request.url.split("?")[0];
     if (pathname !== "/api/paystack/webhook") return done(null, payload);
@@ -48,7 +54,15 @@ export const paystackWebhookRoutes = async (app: FastifyInstance): Promise<void>
     db.prepare("UPDATE webhook_events SET payload_json=COALESCE(payload_json,?) WHERE event_key=?").run(payloadJson, eventKey);
     reply.header("Cache-Control", "no-store").type("text/plain; charset=utf-8");
     const response = reply.send("ok");
-    setImmediate(() => { void processPendingPaystackWebhooks(); });
+    let complete!: () => void;
+    const work = new Promise<void>((resolve) => { complete = resolve; });
+    scheduledWork.add(work);
+    setImmediate(() => {
+      void processPendingPaystackWebhooks().catch(() => undefined).then(() => {
+        scheduledWork.delete(work);
+        complete();
+      });
+    });
     return response;
   });
 };

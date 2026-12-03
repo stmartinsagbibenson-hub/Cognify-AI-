@@ -75,7 +75,7 @@ export function Subscription() {
           </div>
           {premium && !billing?.cancelAtPeriodEnd && <button type="button" className="button-secondary billing-cancel-button" onClick={cancel} disabled={busy}>{busy ? <LoaderCircle size={15} className="loading-spinner" /> : <X size={15} />}Cancel renewal</button>}
           {!premium && !school && <NavLink to="/pricing" className="button-primary billing-manage-link">Explore Premium<ArrowRight size={15} /></NavLink>}
-          {school && <p className="billing-school-note"><ShieldCheck size={15} />Your school manages this plan.</p>}
+          {school && <NavLink to="/school" className="button-secondary billing-manage-link"><ShieldCheck size={15} />Open school portal</NavLink>}
         </motion.section>
         <section className="billing-history glass-surface">
           <div className="billing-history-heading"><div><p className="eyebrow">Receipts</p><h2>Payment history</h2></div><ReceiptText size={20} /></div>

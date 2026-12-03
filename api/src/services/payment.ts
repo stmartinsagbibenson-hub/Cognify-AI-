@@ -56,6 +56,10 @@ class PaystackProvider {
     return this.request("/plan", { name: "Cognify Premium Monthly", interval: "monthly", amount, currency: "NGN", send_invoices: true });
   }
 
+  createAnnualSchoolPlan(amount: number): Promise<{ plan_code?: string; amount?: number; currency?: string }> {
+    return this.request("/plan", { name: "Cognify Premium Plus Annual", description: "Annual Premium Plus subscription for schools and organisations", interval: "annually", amount, currency: "NGN", send_invoices: true });
+  }
+
   initializeSubscription(input: { email: string; planCode: string; reference: string; callbackUrl: string; userId: string }): Promise<{ authorization_url?: string }> {
     return this.request("/transaction/initialize", {
       email: input.email,
@@ -64,6 +68,17 @@ class PaystackProvider {
       callback_url: input.callbackUrl,
       channels: ["card", "bank"],
       metadata: JSON.stringify({ userId: input.userId, product: "cognify-premium-monthly", custom_filters: { recurring: true } }),
+    });
+  }
+
+  initializeSchoolSubscription(input: { email: string; planCode: string; reference: string; callbackUrl: string; adminUserId: string; workspaceId: string }): Promise<{ authorization_url?: string }> {
+    return this.request("/transaction/initialize", {
+      email: input.email,
+      plan: input.planCode,
+      reference: input.reference,
+      callback_url: input.callbackUrl,
+      channels: ["card", "bank"],
+      metadata: JSON.stringify({ userId: input.adminUserId, adminUserId: input.adminUserId, workspaceId: input.workspaceId, product: "cognify-premium-plus-annual", custom_filters: { recurring: true } }),
     });
   }
 

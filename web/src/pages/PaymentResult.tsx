@@ -12,6 +12,7 @@ export function PaymentResult() {
   const [params] = useSearchParams();
   const { updateBilling } = useAuth();
   const reference = params.get("reference") || params.get("trxref") || "";
+  const schoolCheckout = params.get("product") === "school";
   const [status, setStatus] = useState("pending");
   const [error, setError] = useState("");
   const [timedOut, setTimedOut] = useState(false);
@@ -44,8 +45,9 @@ export function PaymentResult() {
   const paid = status === "succeeded";
   const failed = status === "failed";
   const review = status === "review_required";
-  const heading = !reference ? "Payment status unavailable" : paid ? "Premium is ready" : failed ? "Payment wasn’t completed" : review ? "We’re checking this payment" : timedOut ? "Payment is still processing" : "Confirming your payment";
-  const description = paid ? "Your verified payment is complete and your Premium access is active." : failed ? "No subscription was activated. You can return to pricing and try again." : review ? "We could not match the payment details yet. Cognify will not grant access until Paystack confirms them." : timedOut ? "Paystack is taking longer than usual. You can check your subscription again in a moment." : "Paystack is securely confirming the transaction. This page will update automatically.";
+  const productName = schoolCheckout ? "Premium Plus" : "Premium";
+  const heading = !reference ? "Payment status unavailable" : paid ? `${productName} is ready` : failed ? "Payment wasn’t completed" : review ? "We’re checking this payment" : timedOut ? "Payment is still processing" : "Confirming your payment";
+  const description = paid ? `Your verified payment is complete and ${schoolCheckout ? "your school workspace" : "your individual account"} has ${productName} access.` : failed ? "No subscription was activated. You can return to pricing and try again." : review ? "We could not match the payment details yet. Cognify will not grant access until Paystack confirms them." : timedOut ? "Paystack is taking longer than usual. You can check your subscription again in a moment." : "Paystack is securely confirming the transaction. This page will update automatically.";
   return (
     <BillingLayout eyebrow="Secure checkout" title="Payment result" description="Your subscription activates only after server-side verification.">
       <motion.section className={`billing-result-card glass-surface ${paid ? "result-success" : failed || review ? "result-warning" : ""}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
@@ -55,7 +57,7 @@ export function PaymentResult() {
         {reference && <div className="billing-result-reference"><span>Payment reference</span><strong>{reference}</strong></div>}
         {error && <p className="billing-message is-error" role="alert">{error}</p>}
         <div className="billing-result-actions">
-          {paid ? <NavLink className="button-primary" to="/subscription">View subscription<ArrowRight size={15} /></NavLink> : <NavLink className="button-secondary" to="/pricing"><RefreshCw size={15} />Return to plans</NavLink>}
+          {paid ? <NavLink className="button-primary" to={schoolCheckout ? "/school" : "/subscription"}>{schoolCheckout ? "Open school portal" : "View subscription"}<ArrowRight size={15} /></NavLink> : <NavLink className="button-secondary" to={schoolCheckout ? "/school" : "/pricing"}><RefreshCw size={15} />{schoolCheckout ? "Return to school portal" : "Return to plans"}</NavLink>}
           {timedOut && <span className="billing-poll-note">Status checks paused after two minutes.</span>}
         </div>
       </motion.section>

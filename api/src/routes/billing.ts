@@ -4,6 +4,7 @@ import { config } from "../config.js";
 import { db, getSetting, getUserById, setSetting } from "../database.js";
 import { billingSummary, usageAccessError } from "../lib/usage.js";
 import { paymentProvider, type PaystackTransaction } from "../services/payment.js";
+import { applySchoolChargeSuccess } from "./schools.js";
 
 const FREE_PERIOD_MS = config.freePeriodMs;
 const referencePattern = /^[A-Za-z0-9_.=-]{8,100}$/;
@@ -159,6 +160,7 @@ export async function processPaystackEvent(event: { event: string; data?: Record
   if (event.event === "charge.success") {
     const reference = data.reference;
     if (typeof reference !== "string") return;
+    if (await applySchoolChargeSuccess(data)) return;
     const code = subscriptionCode(data);
     const payment = db.prepare("SELECT id FROM payments WHERE provider_reference=? AND provider='paystack'").get(reference);
     const subscription = code ? db.prepare("SELECT id FROM subscriptions WHERE provider_subscription_id=?").get(code) : null;
@@ -177,9 +179,18 @@ export async function processPaystackEvent(event: { event: string; data?: Record
     const providerPlanCode = typeof plan.plan_code === "string" ? plan.plan_code : null;
     const providerEmailToken = typeof nested.email_token === "string" ? nested.email_token : null;
     const providerCurrency = typeof plan.currency === "string" ? plan.currency : null;
+    const workspaceOwner = email ? db.prepare("SELECT id FROM users WHERE email=? COLLATE NOCASE").get(email) as { id: string } | undefined : undefined;
+    const schoolWorkspace = workspaceOwner ? db.prepare("SELECT id FROM school_workspaces WHERE owner_user_id=? LIMIT 1").get(workspaceOwner.id) as { id: string } | undefined : undefined;
+    const schoolSubscription = schoolWorkspace ? db.prepare("SELECT id FROM school_subscriptions WHERE workspace_id=? AND status='pending' ORDER BY created_at DESC LIMIT 1").get(schoolWorkspace.id) as { id: string } | undefined : undefined;
+    const subscriptionCodeValue = typeof nested.subscription_code === "string" ? nested.subscription_code : code;
+    if (schoolSubscription && subscriptionCodeValue) {
+      db.prepare(`UPDATE school_subscriptions SET provider_subscription_id=?,provider_customer_id=COALESCE(?,provider_customer_id),
+        provider_plan_code=COALESCE(?,provider_plan_code),provider_email_token=COALESCE(?,provider_email_token),updated_at=? WHERE id=?`)
+        .run(subscriptionCodeValue, customerCode, providerPlanCode || getSetting("premium_plus_paystack_plan_code"), providerEmailToken, new Date().toISOString(), schoolSubscription.id);
+      return;
+    }
     const user = email ? db.prepare("SELECT id,provider_subscription_id AS providerSubscriptionId,current_plan AS currentPlan FROM users WHERE email=? COLLATE NOCASE").get(email) as { id: string; providerSubscriptionId: string | null; currentPlan: string } | undefined : undefined;
     const pendingPayment = user ? db.prepare("SELECT amount_minor AS amountMinor,currency FROM payments WHERE user_id=? AND status='pending' ORDER BY created_at DESC LIMIT 1").get(user.id) as { amountMinor: number; currency: string } | undefined : undefined;
-    const subscriptionCodeValue = typeof nested.subscription_code === "string" ? nested.subscription_code : code;
     if (!user || !pendingPayment || !subscriptionCodeValue) return;
     const now = new Date().toISOString();
     const existing = db.prepare("SELECT id FROM subscriptions WHERE provider_subscription_id=?").get(subscriptionCodeValue) as { id: string } | undefined;
@@ -198,6 +209,34 @@ export async function processPaystackEvent(event: { event: string; data?: Record
   }
   if (event.event === "subscription.not_renew" || event.event === "subscription.disable" || event.event === "invoice.payment_failed") {
     if (!code) return;
+    const school = db.prepare(`SELECT id,workspace_id AS workspaceId,status,expires_at AS expiresAt,
+      cancel_at_period_end AS cancelAtPeriodEnd FROM school_subscriptions WHERE provider_subscription_id=?`)
+      .get(code) as { id: string; workspaceId: string; status: string; expiresAt: string | null; cancelAtPeriodEnd: number } | undefined;
+    if (school) {
+      const nestedSchool = data.subscription && typeof data.subscription === "object" ? data.subscription as Record<string, unknown> : data;
+      const nextSchoolDate = typeof nestedSchool.next_payment_date === "string" && Number.isFinite(Date.parse(nestedSchool.next_payment_date)) ? new Date(nestedSchool.next_payment_date).toISOString() : school.expiresAt;
+      const schoolStatus = event.event === "subscription.not_renew" ? "non-renewing" : event.event === "invoice.payment_failed" ? "attention" : (nestedSchool.status === "complete" ? "completed" : "cancelled");
+      const schoolCancelAtPeriodEnd = schoolStatus === "non-renewing" ? 1 : school.cancelAtPeriodEnd;
+      const now = new Date().toISOString();
+      db.prepare("UPDATE school_subscriptions SET status=?,cancel_at_period_end=?,expires_at=COALESCE(?,expires_at),updated_at=? WHERE id=?")
+        .run(schoolStatus, schoolCancelAtPeriodEnd, nextSchoolDate, now, school.id);
+      if (event.event === "subscription.disable" && (!nextSchoolDate || Date.parse(nextSchoolDate) <= Date.now())) {
+        db.prepare("UPDATE school_workspaces SET status='suspended',updated_at=? WHERE id=? AND status!='cancelled'").run(now, school.workspaceId);
+      }
+      if (event.event === "invoice.payment_failed") {
+        const invoice = data.invoice && typeof data.invoice === "object" ? data.invoice as Record<string, unknown> : {};
+        const invoiceCode = typeof invoice.invoice_code === "string" ? invoice.invoice_code : typeof data.invoice_code === "string" ? data.invoice_code : "";
+        if (invoiceCode) {
+          const owner = db.prepare("SELECT owner_user_id AS ownerUserId FROM school_workspaces WHERE id=?").get(school.workspaceId) as { ownerUserId: string } | undefined;
+          const payment = owner ? db.prepare("SELECT id FROM school_payments WHERE workspace_id=? AND provider_reference=?").get(school.workspaceId, `inv_${invoiceCode}`) : null;
+          if (owner && !payment) db.prepare(`INSERT OR IGNORE INTO school_payments(id,workspace_id,subscription_id,provider,provider_reference,
+            amount_minor,currency,status,verification_status,created_at,updated_at)
+            VALUES(?,?,?,'paystack',?,?,?,'failed','provider_failed',?,?)`)
+            .run(randomUUID(), school.workspaceId, school.id, `inv_${invoiceCode}`, Number(data.amount || 0), String(data.currency || "NGN"), now, now);
+        }
+      }
+      return;
+    }
     const row = db.prepare("SELECT id,user_id AS userId,status,expires_at AS expiresAt,cancel_at_period_end AS cancelAtPeriodEnd FROM subscriptions WHERE provider_subscription_id=?")
       .get(code) as { id: string; userId: string; status: string; expiresAt: string | null; cancelAtPeriodEnd: number } | undefined;
     if (!row) return;
@@ -232,10 +271,18 @@ export async function processPaystackEvent(event: { event: string; data?: Record
     const now = new Date().toISOString();
     if (event.event === "charge.failed") {
       db.prepare("UPDATE payments SET status='failed',verification_status='provider_failed',updated_at=? WHERE provider_reference=? AND status='pending'").run(now, reference);
+      db.prepare("UPDATE school_payments SET status='failed',verification_status='provider_failed',updated_at=? WHERE provider_reference=? AND status='pending'").run(now, reference);
     } else {
       const status = event.event === "refund.processed" ? "refunded" : event.event === "refund.pending" ? "refund_pending" : "succeeded";
       db.prepare("UPDATE payments SET status=?,updated_at=? WHERE provider_reference=?").run(status, now, reference);
+      db.prepare("UPDATE school_payments SET status=?,updated_at=? WHERE provider_reference=?").run(status, now, reference);
       if (event.event === "refund.processed") {
+        const schoolPayment = db.prepare("SELECT id,workspace_id AS workspaceId,subscription_id AS subscriptionId FROM school_payments WHERE provider_reference=?")
+          .get(reference) as { id: string; workspaceId: string; subscriptionId: string | null } | undefined;
+        if (schoolPayment?.subscriptionId) {
+          db.prepare("UPDATE school_subscriptions SET status='refunded',cancel_at_period_end=1,updated_at=? WHERE id=?").run(now, schoolPayment.subscriptionId);
+          db.prepare("UPDATE school_workspaces SET status='suspended',updated_at=? WHERE id=?").run(now, schoolPayment.workspaceId);
+        }
         const payment = db.prepare("SELECT subscription_id AS subscriptionId FROM payments WHERE provider_reference=?").get(reference) as { subscriptionId: string | null } | undefined;
         if (payment?.subscriptionId) {
           const row = db.prepare("SELECT provider_subscription_id AS code,user_id AS userId FROM subscriptions WHERE id=?").get(payment.subscriptionId) as { code: string; userId: string } | undefined;
@@ -343,7 +390,18 @@ export const billingRoutes = async (app: FastifyInstance): Promise<void> => {
     const payment = db.prepare("SELECT * FROM payments WHERE provider_reference=? AND user_id=?").get(reference, user.id) as {
       id: string; amount_minor: number; currency: string; status: string;
     } | undefined;
-    if (!payment) return reply.code(404).send({ error: "That payment was not found." });
+    if (!payment) {
+      const schoolPayment = db.prepare(`SELECT sp.id,sp.status,sp.verification_status AS verificationStatus
+        FROM school_payments sp JOIN school_workspaces w ON w.id=sp.workspace_id
+        WHERE sp.provider_reference=? AND w.owner_user_id=? LIMIT 1`).get(reference, user.id) as { id: string; status: string; verificationStatus: string } | undefined;
+      if (!schoolPayment) return reply.code(404).send({ error: "That payment was not found." });
+      if (schoolPayment.status === "pending" && paymentProvider.configured) {
+        try { await applySchoolChargeSuccess({ reference }); }
+        catch { /* Paystack may still be processing the charge. */ }
+      }
+      const currentSchool = db.prepare("SELECT status,verification_status AS verificationStatus FROM school_payments WHERE id=?").get(schoolPayment.id);
+      return reply.header("Cache-Control", "no-store").send({ ...currentSchool as object, billing: billingSummary(user.id), product: "school" });
+    }
     if (["pending", "provider_success"].includes(payment.status) && paymentProvider.configured) {
       try {
         const verified = await paymentProvider.verifyTransaction(reference);
