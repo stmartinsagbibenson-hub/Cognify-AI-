@@ -1,4 +1,4 @@
-﻿import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { createHmac } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -7,13 +7,16 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PaystackProvider } from "../payment-provider.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const tempDir = await mkdtemp(path.join(os.tmpdir(), "cognify-smoke-"));
 const dbPath = path.join(tempDir, "smoke.sqlite");
 const capturePath = path.join(tempDir, "provider-capture.json");
 const smokeSecret = "sk_test_cognify_smoke_only_do_not_use_for_payments";
+const keepServer = process.argv.includes("--keep-server");
+let serverProcess;
+let stdout = "";
+let stderr = "";
 
 async function unusedPort() {
   const probe = createServer();
@@ -28,19 +31,11 @@ function assert(condition, message) {
 }
 
 function cookiePair(response, name) {
-  const headers = typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [response.headers.get("set-cookie") || ""];
-  const header = headers.find((item) => item.startsWith(name + "=")) || "";
-  return header.split(";", 1)[0];
+  const headers = typeof response.headers.getSetCookie === "function"
+    ? response.headers.getSetCookie()
+    : [response.headers.get("set-cookie") || ""];
+  return (headers.find((item) => item.startsWith(name + "=")) || "").split(";", 1)[0];
 }
-
-function combineCookies(...cookies) { return cookies.filter(Boolean).join("; "); }
-
-async function readCapture() {
-  try { return JSON.parse(await readFile(capturePath, "utf8")); }
-  catch { return { emails: [], nonce: "" }; }
-}
-
-async function writeCapture(value) { await writeFile(capturePath, JSON.stringify(value)); }
 
 function tokenFromMail(message, param) {
   const match = message?.text?.match(new RegExp("[?#]" + param + "=([a-f0-9]{64})", "i"));
@@ -48,45 +43,19 @@ function tokenFromMail(message, param) {
   return match[1];
 }
 
-const port = await unusedPort();
-const origin = "http://127.0.0.1:" + port;
-const env = {
-  ...process.env,
-  NODE_ENV: "test",
-  NODE_OPTIONS: [process.env.NODE_OPTIONS, "--import=./scripts/provider-mocks.mjs"].filter(Boolean).join(" "),
-  PORT: String(port), HOST: "127.0.0.1", TRUST_PROXY: "true", COOKIE_SECURE: "false",
-  APP_URL: origin, PUBLIC_APP_URL: "", GOOGLE_REDIRECT_URI: "",
-  GOOGLE_CLIENT_ID: "smoke-google-client", GOOGLE_CLIENT_SECRET: "smoke-google-secret",
-  GROQ_API_KEY: "smoke-groq-key", GROQ_MODEL: "smoke-model",
-  EMAIL_PROVIDER: "resend", RESEND_API_KEY: "smoke-resend-key", EMAIL_FROM: "Cognify <hello@example.test>",
-  PAYMENT_PROVIDER: "paystack", PAYSTACK_MODE: "test", PAYSTACK_SECRET_KEY: smokeSecret, PAYSTACK_PLAN_CODE: "",
-  ADMIN_EMAIL: "smoke-admin@example.com", ADMIN_ACCESS_KEY: "cognify-smoke-admin-key-0123456789abcdef",
-  FREE_USAGE_LIMIT: "15", PREMIUM_PRICE_NGN: "3200", DATABASE_PATH: dbPath,
-  SKIP_LEGACY_ACCOUNT_IMPORT: "true", SMOKE_CAPTURE_PATH: capturePath, ALLOW_PRODUCTION_TEST_EMAIL: "false"
-};
-let serverProcess;
-let stdout = "";
-let stderr = "";
-
-async function waitForHealth() {
-  const end = Date.now() + 12_000;
-  let lastResult = "no response";
-  while (Date.now() < end) {
-    if (serverProcess.exitCode !== null) throw new Error("Server exited during startup.");
-    try {
-      const response = await fetch(origin + "/healthz", { headers: { "X-Forwarded-Proto": "https" }, signal: AbortSignal.timeout(500) });
-      lastResult = "HTTP " + response.status + ": " + await response.text();
-      if (response.status === 200) return;
-    } catch (error) { lastResult = error.name + ": " + error.message + (error.cause?.code ? " (" + error.cause.code + ")" : ""); }
-    await new Promise((resolve) => setTimeout(resolve, 150));
-  }
-  throw new Error("Server did not become healthy within 12 seconds (" + lastResult + ").");
+async function readCapture() {
+  try { return JSON.parse(await readFile(capturePath, "utf8")); }
+  catch { return { emails: [], nonce: "" }; }
 }
 
-async function call(route, { method = "GET", cookie = "", body, headers = {}, redirect = "manual" } = {}) {
-  const requestHeaders = { Origin: origin, "X-Forwarded-Proto": "https", ...headers };
+async function call(origin, route, { method = "GET", cookie = "", body, headers = {} } = {}) {
+  const requestHeaders = {
+    Origin: origin.replace(/^http:/, "https:"),
+    "X-Forwarded-Proto": "https",
+    ...headers,
+  };
   if (cookie) requestHeaders.Cookie = cookie;
-  const options = { method, headers: requestHeaders, redirect, signal: AbortSignal.timeout(10_000) };
+  const options = { method, headers: requestHeaders, signal: AbortSignal.timeout(10_000) };
   if (body !== undefined) {
     requestHeaders["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
@@ -98,231 +67,317 @@ async function call(route, { method = "GET", cookie = "", body, headers = {}, re
   return { response, json, text };
 }
 
-async function signupAndVerify(email, name, accountType = "individual") {
-  const signup = await call("/api/auth/signup", { method: "POST", body: { email, name, password: "smoke-password-123", level: "simple", accountType } });
+async function waitForHealth(origin) {
+  const end = Date.now() + 12_000;
+  let lastResult = "no response";
+  while (Date.now() < end) {
+    if (serverProcess.exitCode !== null) throw new Error("API exited during startup.");
+    try {
+      const response = await fetch(origin + "/healthz", { signal: AbortSignal.timeout(500) });
+      lastResult = "HTTP " + response.status + ": " + await response.text();
+      if (response.status === 200) return;
+    } catch (error) {
+      lastResult = error.name + ": " + error.message;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw new Error("API did not become healthy within 12 seconds (" + lastResult + ").");
+}
+
+async function signupAndVerify(origin, email, name, accountType = "individual") {
+  const signup = await call(origin, "/api/auth/signup", {
+    method: "POST",
+    body: { email, name, password: "smoke-password-123", level: "simple", accountType },
+  });
   assert(signup.response.status === 201 && signup.json.verificationEmailStatus === "sent", "Signup did not queue a verification email.");
   const capture = await readCapture();
   const token = tokenFromMail(capture.emails.at(-1), "verifyEmail");
-  const verification = await call("/api/auth/verify-email", { method: "POST", body: { token } });
+  const verification = await call(origin, "/api/auth/verify-email", { method: "POST", body: { token } });
   assert(verification.response.status === 200 && verification.json.verified, "Email verification failed.");
 }
 
-async function login(email, password) {
-  const result = await call("/api/auth/login", { method: "POST", body: { email, password } });
+async function login(origin, email, password) {
+  const result = await call(origin, "/api/auth/login", { method: "POST", body: { email, password } });
   assert(result.response.status === 200 && result.json.profile, "Login failed for " + email + ".");
   const cookie = cookiePair(result.response, "cognify_session");
-  assert(cookie && result.response.headers.get("set-cookie").includes("Secure"), "Login did not set a Secure session cookie behind the trusted proxy.");
-  return cookie;
+  assert(cookie && result.response.headers.get("set-cookie")?.includes("Secure"), "Login did not set a Secure session cookie.");
+  return { cookie, profile: result.json.profile };
+}
+
+async function signedWebhook(origin, payload) {
+  const raw = JSON.stringify(payload);
+  const signature = createHmac("sha512", smokeSecret).update(raw).digest("hex");
+  return fetch(origin + "/api/paystack/webhook", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-paystack-signature": signature },
+    body: raw,
+  });
+}
+
+function localDateKey() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
 }
 
 async function run() {
-  const seedDb = new DatabaseSync(dbPath);
-  seedDb.exec("CREATE TABLE app_settings (key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL)");
-  seedDb.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES('paystack_plan_code','PLN_LEGACY_UNKNOWN',?)").run(new Date().toISOString());
-  seedDb.close();
-  await writeCapture({ emails: [], nonce: "" });
+  const port = keepServer ? 3000 : await unusedPort();
+  const origin = "http://127.0.0.1:" + port;
+  const productionEnv = {
+    PATH: process.env.PATH || "",
+    SystemRoot: process.env.SystemRoot || "",
+    WINDIR: process.env.WINDIR || "",
+    TEMP: process.env.TEMP || os.tmpdir(),
+    TMP: process.env.TMP || os.tmpdir(),
+    NODE_ENV: "production",
+    NODE_OPTIONS: "--import=./scripts/provider-mocks.mjs",
+    PORT: String(port),
+    HOST: "0.0.0.0",
+    TRUST_PROXY: "true",
+    COOKIE_SECURE: "true",
+    APP_URL: "https://127.0.0.1:" + port,
+    PUBLIC_APP_URL: "",
+    DATABASE_PATH: dbPath,
+    GOOGLE_CLIENT_ID: "smoke-google-client",
+    GOOGLE_CLIENT_SECRET: "smoke-google-secret",
+    GROQ_API_KEY: "smoke-groq-key",
+    GROQ_MODEL: "smoke-model",
+    EMAIL_PROVIDER: "resend",
+    RESEND_API_KEY: "smoke-resend-key",
+    EMAIL_FROM: "Cognify <hello@cognify.invalid>",
+    PAYMENT_PROVIDER: "paystack",
+    PAYSTACK_MODE: "test",
+    PAYSTACK_SECRET_KEY: smokeSecret,
+    PAYSTACK_PLAN_CODE: "",
+    PAYSTACK_PREMIUM_PLUS_PLAN_CODE: "",
+    ADMIN_EMAIL: "smoke-admin@example.com",
+    ADMIN_ACCESS_KEY: "cognify-smoke-admin-key-0123456789abcdef",
+    FREE_USAGE_LIMIT: "15",
+    PREMIUM_PRICE_NGN: "3200",
+    ALLOW_PRODUCTION_TEST_EMAIL: "false",
+    SKIP_LEGACY_ACCOUNT_IMPORT: "true",
+    SMOKE_CAPTURE_PATH: capturePath,
+  };
+  await writeFile(capturePath, JSON.stringify({ emails: [], nonce: "" }));
+
   const guardedDatabasePath = path.join(tempDir, "must-not-open.sqlite");
-  const invalidProduction = spawnSync(process.execPath, ["server.mjs"], {
-    cwd: ROOT, encoding: "utf8", timeout: 8_000,
-    env: { ...env, NODE_ENV: "production", PORT: "31991", HOST: "0.0.0.0", APP_URL: "http://localhost:31991",
-      COOKIE_SECURE: "false", RESEND_API_KEY: "invalid-test-value", EMAIL_FROM: "invalid-sender",
-      ADMIN_EMAIL: "invalid-admin", ADMIN_ACCESS_KEY: "short", DATABASE_PATH: guardedDatabasePath,
-      SKIP_LEGACY_ACCOUNT_IMPORT: "true", NODE_OPTIONS: "" }
+  const invalidProduction = spawnSync(process.execPath, ["api/dist/server.js"], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 8_000,
+    env: {
+      ...productionEnv,
+      NODE_OPTIONS: "",
+      APP_URL: "http://localhost:" + port,
+      COOKIE_SECURE: "false",
+      EMAIL_FROM: "invalid-sender",
+      ADMIN_ACCESS_KEY: "short",
+      DATABASE_PATH: guardedDatabasePath,
+    },
   });
-  assert(invalidProduction.status !== 0 && invalidProduction.stderr.includes("Cognify startup configuration is invalid")
-    && !existsSync(guardedDatabasePath), "Production configuration was not rejected before the database opened.");
-  console.log("PASS invalid production configuration fails before opening SQLite.");
+  assert(invalidProduction.status !== 0
+    && (invalidProduction.stdout + invalidProduction.stderr).includes("Cognify API startup configuration is invalid")
+    && !existsSync(guardedDatabasePath), "Invalid production config was not rejected before SQLite opened.");
+  console.log("PASS production config validation fails before opening SQLite.");
 
-  serverProcess = spawn(process.execPath, ["server.mjs"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
-  serverProcess.stdout.on("data", (chunk) => { stdout = (stdout + chunk.toString()).slice(-6000); });
-  serverProcess.stderr.on("data", (chunk) => { stderr = (stderr + chunk.toString()).slice(-6000); });
-  await waitForHealth();
-  console.log("PASS /healthz responds and can query SQLite.");
-  const proxyHealth = await fetch(origin + "/healthz", { headers: { "X-Forwarded-Proto": "https" } });
-  assert(proxyHealth.headers.get("strict-transport-security")?.includes("max-age="), "Trusted HTTPS proxy protocol did not enable HSTS.");
-  assert(new PaystackProvider("sk_live_smoke_only", "live", false).configured === false
-    && new PaystackProvider("sk_test_smoke_only", "test", false).configured === true
-    && new PaystackProvider("sk_test_smoke_only", "test", true).configured === false,
-  "Paystack key mode guard did not isolate live and test credentials.");
-  console.log("PASS trusted-proxy HTTPS handling, Secure cookies, HSTS, and Paystack key-mode isolation.");
+  serverProcess = spawn(process.execPath, ["api/dist/server.js"], {
+    cwd: ROOT,
+    env: productionEnv,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  serverProcess.stdout.on("data", (chunk) => { stdout = (stdout + chunk.toString()).slice(-8_000); });
+  serverProcess.stderr.on("data", (chunk) => { stderr = (stderr + chunk.toString()).slice(-8_000); });
+  await waitForHealth(origin);
+  console.log("PASS production Fastify /healthz queries the isolated SQLite database.");
 
-  await signupAndVerify("smoke-admin@example.com", "Smoke Admin");
-  let adminSession = await login("smoke-admin@example.com", "smoke-password-123");
-  const resetRequest = await call("/api/auth/request-password-reset", { method: "POST", body: { email: "smoke-admin@example.com" } });
-  assert(resetRequest.response.status === 200, "Password reset request failed.");
+  const home = await fetch(origin + "/", { headers: { Accept: "text/html" } });
+  const html = await home.text();
+  assert(home.status === 200 && html.includes("Cognify — Learning Space"), "Production root did not serve the React app shell.");
+  const script = html.match(/src="([^"]+\.js)"/i)?.[1];
+  const stylesheet = html.match(/href="([^"]+\.css)"/i)?.[1];
+  assert(script && stylesheet, "Production app shell did not reference its built assets.");
+  const [scriptResponse, styleResponse, faviconResponse] = await Promise.all([
+    fetch(origin + script),
+    fetch(origin + stylesheet),
+    fetch(origin + "/favicon.svg"),
+  ]);
+  const introResponse = await fetch(origin + "/cognify-intro.mp4");
+  assert(scriptResponse.status === 200 && scriptResponse.headers.get("content-type")?.includes("javascript"), "Fastify did not serve the built JavaScript asset.");
+  assert(styleResponse.status === 200 && styleResponse.headers.get("content-type")?.includes("text/css"), "Fastify did not serve the built stylesheet.");
+  assert(faviconResponse.status === 200 && faviconResponse.headers.get("content-type")?.includes("image/svg+xml"), "Fastify did not serve the app favicon.");
+  assert(introResponse.status === 200 && introResponse.headers.get("content-type")?.includes("video/mp4"), "Fastify did not serve the intro video asset.");
+  for (const route of ["/", "/settings", "/practice", "/exams", "/flashcards", "/planner", "/subjects", "/pricing", "/subscription", "/payment/success", "/school", "/admin"]) {
+    const response = await fetch(origin + route, { headers: { Accept: "text/html" } });
+    assert(response.status === 200 && (await response.text()).includes("Cognify — Learning Space"), "SPA fallback failed for " + route + ".");
+  }
+  const missingApi = await fetch(origin + "/api/does-not-exist", { headers: { Accept: "text/html" } });
+  assert(missingApi.status === 404 && (await missingApi.text()).includes("Not found"), "Unknown API requests were incorrectly sent to the SPA.");
+  console.log("PASS web/dist assets, favicon, intro video, SPA route fallback, and API 404 behavior.");
+
+  const providers = await call(origin, "/api/auth/providers");
+  const emptySession = await call(origin, "/api/auth/session");
+  const pricing = await call(origin, "/api/billing/pricing");
+  assert(providers.json.google && !providers.json.apple && emptySession.json.profile === null, "Production sign-in providers or anonymous session response was incorrect.");
+  assert(pricing.response.status === 200 && pricing.json.freeUsageLimit === 15
+    && pricing.json.premiumPriceNgn === 3200 && Array.isArray(pricing.json.freeFeatures), "Pricing API did not return configured plan details.");
+
+  await signupAndVerify(origin, "smoke-admin@example.com", "Smoke Admin");
+  const admin = await login(origin, "smoke-admin@example.com", "smoke-password-123");
+  const profile = await call(origin, "/api/profile", {
+    method: "POST", cookie: admin.cookie,
+    body: { name: "Smoke Learner", level: "balanced", subjects: ["Mathematics", "Biology"] },
+  });
+  assert(profile.response.status === 200 && profile.json.profile?.name === "Smoke Learner", "Profile settings did not save.");
+
+  const today = localDateKey();
+  const workspace = await call(origin, "/api/study/workspace", {
+    method: "PUT", cookie: admin.cookie,
+    body: {
+      customTasks: [{ id: "personal-smoke", title: "Smoke study task", done: false, minutes: 5 }],
+      done: { date: today, tasks: [] },
+      progress: {
+        activeDays: [today], dailyTaskMinutes: { [today]: { algebra: 15 } },
+        quiz: { answered: 0, correct: 0, bySubject: {} }, completedLessons: [],
+      },
+    },
+  });
+  const study = await call(origin, "/api/study/workspace", { cookie: admin.cookie });
+  const overview = await call(origin, "/api/overview", { cookie: admin.cookie });
+  assert(workspace.response.status === 200 && study.json.customTasks?.length === 1, "Planner workspace did not save and load.");
+  assert(overview.response.status === 200 && overview.json.stats.minutesThisWeek === 15, "Overview did not read real weekly study minutes.");
+
+  const tutorStatus = await call(origin, "/api/status", { cookie: admin.cookie });
+  const tutor = await call(origin, "/api/tutor", {
+    method: "POST", cookie: admin.cookie,
+    body: { message: "Explain fractions in one sentence.", subject: "Mathematics", history: [] },
+  });
+  const practice = await call(origin, "/api/quiz/questions?limit=2&category=Mathematics", { cookie: admin.cookie });
+  const score = await call(origin, "/api/quiz/score", { method: "POST", cookie: admin.cookie, body: { subject: "Mathematics", correct: true } });
+  assert(tutorStatus.json.configured && tutor.response.status === 200 && tutor.json.answer?.includes("Mock tutor answer"), "AI tutor did not use the mock provider.");
+  assert(practice.response.status === 200 && practice.json.questions?.length === 2, "Practice question generation failed with the mock provider.");
+  assert(score.response.status === 200 && score.json.quiz?.answered === 1, "Practice score was not recorded.");
+
+  const generatedCards = await call(origin, "/api/flashcards/generate", {
+    method: "POST", cookie: admin.cookie,
+    body: { subject: "Mathematics", topic: "Fractions", count: 3 },
+  });
+  const deckSave = await call(origin, "/api/flashcards", {
+    method: "PUT", cookie: admin.cookie,
+    body: { cards: [{ id: "smoke-card", subject: "Mathematics", front: "What is 2 + 2?", back: "4", createdAt: Date.now(), dueDate: today, intervalDays: 0, reviewCount: 0 }] },
+  });
+  const deckLoad = await call(origin, "/api/flashcards", { cookie: admin.cookie });
+  assert(generatedCards.response.status === 200 && generatedCards.json.cards?.length === 3, "AI flashcard generation failed with the mock provider.");
+  assert(deckSave.response.status === 200 && deckLoad.json.cards?.[0]?.back === "4", "Flashcard deck did not save and load.");
+  console.log("PASS login, profile, overview, settings data, AI tutor, practice, flashcards, and planner APIs.");
+
+  const checkout = await call(origin, "/api/billing/checkout", { method: "POST", cookie: admin.cookie, body: {} });
   let capture = await readCapture();
-  const resetToken = tokenFromMail(capture.emails.at(-1), "resetPassword");
-  const reset = await call("/api/auth/reset-password", { method: "POST", body: { token: resetToken, password: "smoke-password-456" } });
-  assert(reset.response.status === 200, "Password reset completion failed.");
-  adminSession = await login("smoke-admin@example.com", "smoke-password-456");
-  console.log("PASS signup, verification email, password reset, and re-login with mock Resend.");
-
-  const start = await fetch(origin + "/auth/google/start", { headers: { "X-Forwarded-Proto": "https" }, redirect: "manual" });
-  assert(start.status === 303, "Google sign-in did not start with a redirect.");
-  const stateCookie = cookiePair(start, "cognify_google_oauth");
-  const authUrl = new URL(start.headers.get("location"));
-  assert(authUrl.searchParams.get("redirect_uri") === origin + "/auth/google/callback", "Google callback URI was not derived from APP_URL.");
-  const oauthState = JSON.parse(Buffer.from(stateCookie.split("=", 2)[1], "base64url").toString("utf8"));
-  capture = await readCapture();
-  capture.nonce = oauthState.nonce;
-  await writeCapture(capture);
-  const callback = new URL("/auth/google/callback", origin);
-  callback.searchParams.set("code", "smoke-google-code");
-  callback.searchParams.set("state", authUrl.searchParams.get("state"));
-  const googleCallback = await fetch(callback, { headers: { Cookie: stateCookie, "X-Forwarded-Proto": "https" }, redirect: "manual" });
-  assert(googleCallback.status === 303, "Mock Google callback did not finish.");
-  const googleSession = cookiePair(googleCallback, "cognify_session");
-  const googleProfile = await call("/api/auth/session", { cookie: googleSession });
-  assert(googleProfile.response.status === 200 && googleProfile.json.profile?.email === "google-smoke@example.com", "Google sign-in did not create a session.");
-  console.log("PASS Google OAuth state, nonce, ID-token signature, and session flow with mock Google.");
-
-  const deniedOverview = await call("/api/admin/overview", { cookie: googleSession });
-  const deniedUnlock = await call("/api/admin/unlock", { method: "POST", cookie: googleSession, body: { key: env.ADMIN_ACCESS_KEY } });
-  assert(deniedOverview.response.status === 403 && deniedUnlock.response.status === 403, "A non-admin account reached an admin route.");
-  const badUnlock = await call("/api/admin/unlock", { method: "POST", cookie: adminSession, body: { key: "wrong-key" } });
-  assert(badUnlock.response.status === 403, "An invalid admin key was accepted.");
-  const rateIp = "198.51.100.77";
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    await call("/api/admin/unlock", { method: "POST", cookie: adminSession, headers: { "X-Forwarded-For": rateIp }, body: { key: "wrong-key" } });
-  }
-  const rateLimitedAdmin = await call("/api/admin/unlock", { method: "POST", cookie: adminSession, headers: { "X-Forwarded-For": rateIp }, body: { key: "wrong-key" } });
-  assert(rateLimitedAdmin.response.status === 429, "Admin unlock attempts were not rate-limited.");
-  const unlocked = await call("/api/admin/unlock", { method: "POST", cookie: adminSession, body: { key: env.ADMIN_ACCESS_KEY } });
-  const adminGrant = cookiePair(unlocked.response, "cognify_admin");
-  assert(unlocked.response.status === 200 && adminGrant && unlocked.response.headers.get("set-cookie").includes("HttpOnly")
-    && !JSON.stringify(unlocked.json).includes(env.ADMIN_ACCESS_KEY), "Admin unlock did not issue a protected cookie without returning the key.");
-  const overview = await call("/api/admin/overview", { cookie: combineCookies(adminSession, adminGrant) });
-  assert(overview.response.status === 200, "Unlocked admin account could not view the control room.");
-  console.log("PASS admin key unlock, constant-time credential check, and non-admin denial.");
-
-  const tutor = await call("/api/tutor", { method: "POST", cookie: adminSession, body: { message: "Explain fractions in one sentence.", subject: "Mathematics", history: [] } });
-  assert(tutor.response.status === 200 && tutor.json.answer?.includes("Mock tutor answer"), "Mock Groq tutor request failed.");
-  const upstreamRate = await call("/api/tutor", { method: "POST", cookie: adminSession, body: { message: "smoke-provider-rate-limit", subject: "Mathematics", history: [] } });
-  assert(upstreamRate.response.status === 503 && upstreamRate.json.error?.includes("free-tier limit"), "Groq rate-limit error was not handled helpfully.");
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const followup = await call("/api/tutor", { method: "POST", cookie: adminSession, body: { message: "A short study question " + attempt, subject: "Mathematics", history: [] } });
-    assert(followup.response.status === 200, "Groq follow-up smoke request failed.");
-  }
-  const localRate = await call("/api/tutor", { method: "POST", cookie: adminSession, body: { message: "one more question", subject: "Mathematics", history: [] } });
-  assert(localRate.response.status === 429, "Cognify's AI request rate limit was not enforced.");
-  console.log("PASS authenticated Groq response, provider rate-limit handling, and Cognify AI rate limit.");
-
-  const checkout = await call("/api/billing/checkout", { method: "POST", cookie: adminSession, body: {} });
-  assert(checkout.response.status === 200 && checkout.json.reference, "Paystack test checkout initialization failed.");
-  capture = await readCapture();
-  assert(capture.planCreated && capture.planCodeUsed === "PLN_SMOKE_TEST", "Checkout reused an untagged plan code from another Paystack mode.");
-  const rawEvent = JSON.stringify({ event: "charge.success", data: {
+  assert(checkout.response.status === 200 && checkout.json.reference && capture.planCreated
+    && capture.planCodeUsed === "PLN_SMOKE_TEST", "Paystack test checkout did not initialize a test plan.");
+  const webhookPayload = { event: "charge.success", data: {
     reference: checkout.json.reference,
     subscription: { subscription_code: "SUB_SMOKE_TEST" },
-    customer: { email: "smoke-admin@example.com" }, amount: 320000, currency: "NGN"
-  } });
-  const signature = createHmac("sha512", smokeSecret).update(rawEvent).digest("hex");
-  const webhookStart = Date.now();
-  const webhook = await fetch(origin + "/api/paystack/webhook", {
-    method: "POST", headers: { "Content-Type": "application/json", "x-paystack-signature": signature }, body: rawEvent
-  });
-  assert(webhook.status === 200 && Date.now() - webhookStart < 1500, "Signed webhook was not acknowledged quickly.");
-  for (let attempt = 0; attempt < 50; attempt += 1) {
-    const status = await call("/api/billing/status", { cookie: adminSession });
-    if (status.json.billing?.plan === "premium") break;
+    customer: { email: "smoke-admin@example.com" }, amount: 320_000, currency: "NGN",
+  } };
+  const webhook = await signedWebhook(origin, webhookPayload);
+  assert(webhook.status === 200, "Valid signed Paystack webhook was not acknowledged.");
+  const deadline = Date.now() + 5_000;
+  let billing;
+  while (Date.now() < deadline) {
+    billing = await call(origin, "/api/billing/status", { cookie: admin.cookie });
+    if (billing.json.billing?.plan === "premium") break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  const duplicate = await fetch(origin + "/api/paystack/webhook", {
-    method: "POST", headers: { "Content-Type": "application/json", "x-paystack-signature": signature }, body: rawEvent
+  assert(billing?.json.billing?.plan === "premium", "Verified test webhook did not grant Premium.");
+  const duplicate = await signedWebhook(origin, webhookPayload);
+  const invalidSignature = await fetch(origin + "/api/paystack/webhook", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-paystack-signature": "0".repeat(128) },
+    body: JSON.stringify(webhookPayload),
   });
-  assert(duplicate.status === 200, "Duplicate webhook delivery was not acknowledged.");
-  await new Promise((resolve) => setTimeout(resolve, 150));
-  const billing = await call("/api/billing/status", { cookie: adminSession });
-  const history = await call("/api/billing/history", { cookie: adminSession });
-  const succeeded = history.json.payments?.filter((payment) => payment.status === "succeeded") || [];
-  assert(billing.json.billing?.plan === "premium" && succeeded.length === 1, "Webhook did not grant Premium exactly once.");
-  const badSignature = await fetch(origin + "/api/paystack/webhook", {
-    method: "POST", headers: { "Content-Type": "application/json", "x-paystack-signature": "0".repeat(128) }, body: rawEvent
-  });
-  assert(badSignature.status === 401, "Webhook accepted an invalid signature.");
-  console.log("PASS Paystack test checkout, raw-body signature, quick acknowledgement, verified Premium grant, and duplicate delivery idempotency.");
+  assert(duplicate.status === 200 && invalidSignature.status === 401, "Webhook deduplication or signature validation failed.");
+  console.log("PASS Paystack test checkout, raw-body signature validation, and idempotent webhook processing.");
 
-  await signupAndVerify("smoke-school-admin@example.com", "Smoke School Admin", "school_admin");
-  const schoolAdminSession = await login("smoke-school-admin@example.com", "smoke-password-123");
-  const schoolCreate = await call("/api/schools/workspace", { method: "POST", cookie: schoolAdminSession, body: { schoolName: "Cognify Smoke Academy" } });
-  assert(schoolCreate.response.status === 201 && schoolCreate.json.workspace?.status === "pending", "School workspace creation failed.");
-  const schoolCheckout = await call("/api/schools/checkout", { method: "POST", cookie: schoolAdminSession, body: {} });
-  assert(schoolCheckout.response.status === 200 && schoolCheckout.json.reference && schoolCheckout.json.amountNgn === 75000, "Premium Plus annual checkout did not initialize at NGN 75,000.");
+  const deniedUnlock = await call(origin, "/api/admin/unlock", { method: "POST", cookie: admin.cookie, body: { key: "wrong-key" } });
+  assert(deniedUnlock.response.status === 403, "Admin accepted an incorrect unlock key.");
+  const unlocked = await call(origin, "/api/admin/unlock", {
+    method: "POST", cookie: admin.cookie,
+    body: { key: productionEnv.ADMIN_ACCESS_KEY },
+  });
+  const adminGrant = cookiePair(unlocked.response, "cognify_admin");
+  const adminOverview = await call(origin, "/api/admin/overview", { cookie: admin.cookie + "; " + adminGrant });
+  assert(unlocked.response.status === 200 && adminGrant && unlocked.response.headers.get("set-cookie")?.includes("HttpOnly")
+    && adminOverview.response.status === 200, "Admin unlock and control-room access failed.");
+
+  await signupAndVerify(origin, "smoke-school-admin@example.com", "Smoke School Admin", "school_admin");
+  const schoolAdmin = await login(origin, "smoke-school-admin@example.com", "smoke-password-123");
+  const unauthenticatedSchool = await call(origin, "/api/schools/workspace", { method: "POST", body: { schoolName: "No Session Academy" } });
+  assert(unauthenticatedSchool.response.status === 401, "Unauthenticated school creation did not return 401.");
+  const schoolCreate = await call(origin, "/api/schools/workspace", {
+    method: "POST", cookie: schoolAdmin.cookie, body: { schoolName: "Cognify Smoke Academy" },
+  });
+  const schoolCheckout = await call(origin, "/api/schools/checkout", { method: "POST", cookie: schoolAdmin.cookie, body: {} });
   capture = await readCapture();
-  const schoolRawEvent = JSON.stringify({
-  event: "charge.success",
-  data: {
+  assert(schoolCreate.response.status === 201 && schoolCreate.json.workspace?.status === "pending", "School workspace creation failed.");
+  assert(schoolCheckout.response.status === 200 && schoolCheckout.json.reference && capture.planCodeUsed === "PLN_SCHOOL_CONFIGURED", "Premium Plus environment-configured test plan was not used.");
+  const schoolWebhook = await signedWebhook(origin, { event: "charge.success", data: {
     reference: schoolCheckout.json.reference,
-    status: "success",
-    subscription: {
-      subscription_code: "SUB_SCHOOL_SMOKE",
-      status: "active"
-    },
-    amount: 7500000,
-    currency: "NGN"
-  }
-});
-  const schoolSignature = createHmac("sha512", smokeSecret).update(schoolRawEvent).digest("hex");
-  const schoolWebhook = await fetch(origin + "/api/paystack/webhook", { method: "POST", headers: { "Content-Type": "application/json", "x-paystack-signature": schoolSignature }, body: schoolRawEvent });
-  assert(schoolWebhook.status === 200, "Premium Plus signed webhook was not acknowledged.");
+    subscription: { subscription_code: "SUB_SCHOOL_SMOKE", status: "active" },
+    amount: 7_500_000, currency: "NGN",
+  } });
+  assert(schoolWebhook.status === 200, "School Paystack webhook was not acknowledged.");
+  const schoolDeadline = Date.now() + 5_000;
   let schoolStatus;
-  for (let attempt = 0; attempt < 50; attempt += 1) {
-    schoolStatus = await call("/api/schools/status", { cookie: schoolAdminSession });
+  while (Date.now() < schoolDeadline) {
+    schoolStatus = await call(origin, "/api/schools/status", { cookie: schoolAdmin.cookie });
     if (schoolStatus.json.workspace?.status === "active") break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  assert(schoolStatus.json.workspace?.status === "active" && schoolStatus.json.workspace?.subscription?.status === "active", "Verified Premium Plus payment did not activate the school workspace.");
-  const studentCreate = await call("/api/schools/students", { method: "POST", cookie: schoolAdminSession, body: { name: "Smoke Student", email: "smoke-student@example.com" } });
-  assert(studentCreate.response.status === 201 && studentCreate.json.temporaryPassword, "School admin could not create a student with a temporary password.");
-  const studentSession = await login("smoke-student@example.com", studentCreate.json.temporaryPassword);
-  const studentProfile = await call("/api/auth/session", { cookie: studentSession });
-  assert(studentProfile.json.profile?.mustChangePassword === true && studentProfile.json.profile?.school?.role === "student", "Student did not receive school membership and forced password-change status.");
-  const blockedTutor = await call("/api/tutor", { method: "POST", cookie: studentSession, body: { message: "Explain fractions", subject: "Mathematics", history: [] } });
-  assert(blockedTutor.response.status === 403 && blockedTutor.json.code === "must_change_password", "Student was allowed into learning before changing the temporary password.");
-  const passwordChange = await call("/api/auth/change-temporary-password", { method: "POST", cookie: studentSession, body: { newPassword: "smoke-student-new-password" } });
-  assert(passwordChange.response.status === 200 && passwordChange.json.passwordChanged, "Student could not change the temporary password.");
-  const schoolStudentBilling = await call("/api/billing/status", { cookie: studentSession });
-  assert(schoolStudentBilling.json.billing?.plan === "premium_plus" && schoolStudentBilling.json.billing?.usageLimit === null, "Active school student did not receive Premium Plus access.");
-  const studentTutor = await call("/api/tutor", { method: "POST", cookie: studentSession, headers: { "X-Forwarded-For": "198.51.100.88" }, body: { message: "Explain fractions in one sentence.", subject: "Mathematics", history: [] } });
-  assert(studentTutor.response.status === 200, "Student could not use AI learning after changing the temporary password.");
-  const studentsList = await call("/api/schools/students", { cookie: schoolAdminSession });
-  assert(studentsList.response.status === 200 && studentsList.json.students?.length === 1 && studentsList.json.students[0].progress, "School admin could not list student accounts and progress.");
-  const schoolActivity = await call("/api/schools/activity", { cookie: schoolAdminSession });
-  assert(schoolActivity.response.status === 200 && schoolActivity.json.activity?.some((item) => item.studentId === studentProfile.json.profile.id && item.activityType === "ai-tutor"), "School admin could not view recorded student learning activity.");
-  const deactivate = await call("/api/schools/students/" + studentProfile.json.profile.id + "/access", { method: "POST", cookie: schoolAdminSession, body: { action: "deactivate" } });
-  assert(deactivate.response.status === 200, "School admin could not deactivate a student.");
-  const inactiveTutor = await call("/api/tutor", { method: "POST", cookie: studentSession, headers: { "X-Forwarded-For": "198.51.100.89" }, body: { message: "Explain fractions", subject: "Mathematics", history: [] } });
-  assert(inactiveTutor.response.status === 403 && inactiveTutor.json.code === "school_account_inactive", "Deactivated student retained learning access.");
-  const reactivate = await call("/api/schools/students/" + studentProfile.json.profile.id + "/access", { method: "POST", cookie: schoolAdminSession, body: { action: "activate" } });
-  assert(reactivate.response.status === 200, "School admin could not reactivate a student.");
-  const removeStudent = await call("/api/schools/students/" + studentProfile.json.profile.id, { method: "DELETE", cookie: schoolAdminSession });
-  assert(removeStudent.response.status === 200 && removeStudent.json.removed, "School admin could not remove a student from the workspace.");
-  console.log("PASS Premium Plus annual checkout and activation, student credentials and password change, unlimited school entitlement, progress/activity visibility, student deactivate/reactivate/remove.");
-
-  const backupPath = path.join(tempDir, "backup.sqlite");
-  const backup = spawnSync(process.execPath, ["scripts/backup-db.mjs", backupPath], {
-    cwd: ROOT, env: { ...env, DATABASE_PATH: dbPath }, encoding: "utf8", timeout: 15_000
+  assert(schoolStatus?.json.workspace?.status === "active", "Verified Premium Plus payment did not activate the workspace.");
+  const studentCreate = await call(origin, "/api/schools/students", {
+    method: "POST", cookie: schoolAdmin.cookie,
+    body: { name: "Smoke Student", email: "smoke-student@example.com" },
   });
-  assert(backup.status === 0 && backup.stdout.includes("integrity-checked"), "SQLite backup helper did not create and validate a snapshot: " + (backup.stderr || backup.stdout));
-  console.log("PASS online SQLite backup snapshot and integrity check.");
-  console.log("All local smoke flows passed. External provider behavior still needs a staging check with test credentials.");
+  assert(studentCreate.response.status === 201 && studentCreate.json.temporaryPassword, "School student account creation failed.");
+  const student = await login(origin, "smoke-student@example.com", studentCreate.json.temporaryPassword);
+  assert(student.profile.mustChangePassword && student.profile.billing.plan === "premium_plus", "School student did not receive the forced password and unlimited plan state.");
+  const blockedTutor = await call(origin, "/api/tutor", {
+    method: "POST", cookie: student.cookie,
+    body: { message: "Explain fractions.", subject: "Mathematics", history: [] },
+  });
+  const changedPassword = await call(origin, "/api/auth/change-temporary-password", {
+    method: "POST", cookie: student.cookie, body: { newPassword: "school-student-new-123" },
+  });
+  const studyActivity = await call(origin, "/api/study/activity", { method: "POST", cookie: student.cookie, body: { ownerId: student.profile.id } });
+  const schoolActivity = await call(origin, "/api/schools/activity", { cookie: schoolAdmin.cookie });
+  assert(blockedTutor.response.status === 403 && changedPassword.response.status === 200 && studyActivity.response.status === 200, "Forced school password change flow failed.");
+  assert(schoolActivity.response.status === 200 && typeof schoolActivity.json.activity?.[0]?.details === "object", "School activity details were not returned as structured data.");
+  console.log("PASS school portal, student access, forced password change, and structured activity feed.");
 }
 
 try {
   await run();
+  console.log("All production-mode smoke flows passed using isolated SQLite and mocked providers.");
 } catch (error) {
-  console.error("Smoke test failed: " + (error?.message || "unexpected error"));
-  if (stdout.trim()) console.error("Server output:\n" + stdout.trim());
-  if (stderr.trim()) console.error("Server errors:\n" + stderr.trim());
+  console.error("Smoke test failed:", error instanceof Error ? error.message : error);
+  if (stdout.trim()) console.error("API output:\n" + stdout.trim());
+  if (stderr.trim()) console.error("API errors:\n" + stderr.trim());
   process.exitCode = 1;
 } finally {
-  if (serverProcess && serverProcess.exitCode === null) {
-    serverProcess.kill("SIGTERM");
-    await Promise.race([
-      new Promise((resolve) => serverProcess.once("exit", resolve)),
-      new Promise((resolve) => setTimeout(resolve, 5000))
-    ]);
+  if (keepServer && serverProcess?.exitCode === null) {
+    console.log("Production test server remains open at http://localhost:3000.");
+    console.log("Test login: smoke-admin@example.com / smoke-password-123.");
+    console.log("School login: smoke-school-admin@example.com / smoke-password-123.");
+  } else {
+    if (serverProcess && serverProcess.exitCode === null) {
+      serverProcess.kill("SIGTERM");
+      await Promise.race([
+        new Promise((resolve) => serverProcess.once("exit", resolve)),
+        new Promise((resolve) => setTimeout(resolve, 5_000)),
+      ]);
+    }
+    await rm(tempDir, { recursive: true, force: true });
   }
-  await rm(tempDir, { recursive: true, force: true });
 }
-

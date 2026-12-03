@@ -6,18 +6,20 @@ For persistent storage, production environment settings, provider dashboards, an
 
 ## Run the app
 
-Cognify uses Node.js 22.13 or later, including its built-in SQLite module. No package installation is needed.
+Cognify uses Node.js 22.13 or later and has a React/Vite frontend in `web/` with a Fastify API in `api/`.
 
-1. Copy `.env.example` to `.env` if it does not already exist.
-2. Create a Google OAuth 2.0 Web application client. Add `http://localhost:3000` as an authorized JavaScript origin and `http://localhost:3000/auth/google/callback` as an authorized redirect URI.
-3. Add the Google client ID and secret to `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`. Cognify derives the callback URI from `APP_URL`.
+1. Install the API and frontend dependencies with `npm ci --prefix api` and `npm ci --prefix web`.
+2. Copy `.env.example` to `.env` for local development if it does not already exist. The API loads this root file outside production; production reads environment variables injected by the host.
+3. Create a Google OAuth 2.0 Web application client. Set the local callback URI to `http://localhost:3000/auth/google/callback`, then add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the local environment. Cognify derives the callback URI from `APP_URL`.
 4. Add a Groq API key to `GROQ_API_KEY` for live AI answers, practice questions, and flashcards.
-5. For development, run `npm.cmd run dev` in PowerShell; the server restarts when its source changes. For a normal start, use `node server.mjs` or `npm.cmd start`.
-6. Open [http://localhost:3000](http://localhost:3000).
+5. Run `npm run dev` to start Fastify on port 3000 and Vite on port 5173, or run `npm run dev:api` and `npm run dev:web` separately.
+6. Open [http://localhost:5173](http://localhost:5173) in development. Vite proxies API requests to Fastify.
+
+For a production build, run `npm run typecheck` and `npm run build`, provide the required production environment variables, then run `npm start`. Fastify serves `web/dist`, provides the SPA route fallback, and exposes `/healthz`. `npm run smoke` checks the production-mode app with an isolated temporary database and mocked providers. The Dockerfile builds the same API and web bundles.
 
 Google sign-in requests only the OpenID Connect `openid email profile` scopes. The server checks Google's signed identity token before creating or linking a Cognify profile. See Google's [OpenID Connect documentation](https://developers.google.com/identity/openid-connect/openid-connect) and [web server OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server).
 
-Run `npm.cmd run doctor` in PowerShell to check local settings and see the dashboard values derived from `APP_URL`. It never prints secret values and does not contact providers. The production server also requires Resend and admin settings at startup.
+The API validates its required production settings at startup. It also requires Resend and admin settings before accepting production traffic.
 
 Without a Groq key, the dashboard, planner, lessons, and sample quizzes remain available. The tutor shows preview explanations. Without Paystack keys, free accounts work and the pricing page explains that checkout is not configured.
 
@@ -32,6 +34,8 @@ Signup checks email syntax in the browser and server, then sends a single-use ve
 5. Keep `EMAIL_PROVIDER=resend` and restart Cognify. New profile creation is disabled until email delivery is configured.
 
 Resend sends verification and welcome messages through its [email API](https://resend.com/docs/api-reference/emails/send); keep the API key in the server environment and never put it in browser code. Verification tokens are stored as hashes and removed after use or expiry.
+
+In development, `DEV_LOG_VERIFICATION_LINKS` defaults to `true` and prints verification links in the API terminal so local accounts can be verified without email delivery. Set it to `false` to suppress those links. This logging is enabled only when `NODE_ENV=development` and is always off in production; if Resend is configured, the API still sends the email through Resend.
 
 Students can request a password reset from the sign-in window. Reset links are single-use, expire after one hour, and signing in is required again on every device after a password change. This uses the same Resend sender configuration.
 
@@ -48,14 +52,12 @@ Students can request a password reset from the sign-in window. Reset links are s
 
 Cognify uses Paystack for hosted checkout so the app never receives or stores raw card numbers. Paystack supports cards across its markets; Nigerian Verve cards and bank direct debit are available where enabled for the merchant and customer. Subscription renewals use recurring card or eligible Nigerian bank-debit authorization. Availability depends on your Paystack account and enabled payment channels. See Paystack’s [subscription guide](https://paystack.com/docs/payments/subscriptions/) and [payment channels](https://paystack.com/docs/payments/payment-channels/).
 
-1. **Create and activate a Paystack merchant account.** Register your business on [Paystack](https://paystack.com/) and complete the verification steps required for live collections.
-2. **Get API keys.** In the Paystack Dashboard, open **Settings → API Keys & Webhooks**. Copy the **test secret key** first and put it in `PAYSTACK_SECRET_KEY` in your private `.env`, with `PAYSTACK_MODE=test`. Never place a secret key in browser code or share it. Cognify reads this key on the server and disables live keys outside production.
-3. **Set the webhook URL.** Make Cognify reachable over HTTPS, then enter `https://YOUR_DOMAIN/api/paystack/webhook` in the Paystack test-mode webhook setting. Use the same endpoint in live mode after activation. Enable subscription and transaction events, especially `charge.success`, `subscription.create`, `subscription.not_renew`, `subscription.disable`, `invoice.payment_failed`, and `charge.failed`; enable refund events if you use Paystack refunds. Paystack signs each webhook with its secret key, and Cognify verifies the signature against the original request body before processing it. Localhost cannot receive provider webhooks; for local checkout work, use a secure public tunnel and set `APP_URL` to its HTTPS origin.
-4. **Create the monthly Premium plan.** Cognify creates a monthly NGN plan on Paystack using `PREMIUM_PRICE_NGN` the first time an authenticated user starts checkout. You can also create a monthly NGN plan in the dashboard and set its plan code in `PAYSTACK_PLAN_CODE` before the first app start. Make sure the plan amount matches the configured price. If an administrator changes the price later, Cognify creates a new plan automatically for future signups.
-5. **Test in sandbox mode.** Keep Paystack in Test Mode and use a test secret key. Complete checkout with Paystack’s current [test cards and payment instructions](https://paystack.com/docs/payments/test-payments/). Confirm that the webhook endpoint is reachable and returns HTTP 200. The browser return page only displays provider-verified status; Premium is granted by the signed server webhook, not by a browser success message.
-6. **Switch to live payments.** Finish Paystack account activation, use your HTTPS production domain in `APP_URL`, set `COOKIE_SECURE=true`, configure the live webhook endpoint in the live dashboard, and set `PAYSTACK_MODE=live` with the live secret key. Clear `PAYSTACK_PLAN_CODE` or use a live-mode plan code: test and live plans are separate. Validate checkout and webhook behavior in test mode before launch; do not use live credentials for testing or run a live checkout as a smoke test.
+1. **Use Paystack Test Mode.** The current React/Fastify payment adapter only accepts test-mode credentials; live collections are not enabled in this rebuild.
+2. **Use test credentials only for this rebuild.** The React/Fastify payment adapter currently accepts Paystack test-mode credentials only. Keep `PAYSTACK_MODE=test` and an `sk_test_...` key in the server environment; never put a secret key in browser code or share it. Production-mode verification uses mocked providers and does not contact Paystack.
+3. **Verify the test webhook path.** Paystack signs each webhook with its secret key, and Cognify verifies the signature against the original request body before processing it. The smoke suite checks valid, invalid, and duplicate signatures with isolated test data. Localhost cannot receive provider webhooks; use a secure public tunnel only for an explicit Paystack test-mode check.
+4. **Keep live payments disabled.** Do not configure a live key or run a real checkout. Keep launch pending until live-mode support is implemented and separately verified.
 
-The provider adapter is in `payment-provider.mjs`; entitlements, usage accounting, payment history, and subscriptions are provider-independent SQLite records. A replacement provider can implement the adapter interface without replacing the app’s access-control logic.
+The current API provider adapter is in `api/src/services/payment.ts`; entitlements, usage accounting, payment history, and subscriptions remain provider-independent SQLite records. Phase 14 verification uses provider mocks or Paystack test mode only.
 
 ## Admin access
 

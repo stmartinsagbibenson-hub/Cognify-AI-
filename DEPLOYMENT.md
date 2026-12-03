@@ -20,8 +20,9 @@ Set these values in the host's secret/environment settings. Do not copy real val
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Production OAuth web client values. |
 | `GROQ_API_KEY` | Server-side AI key. |
 | `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM` | Use `resend`, a Resend API key, and a sender on the verified domain. |
-| `PAYMENT_PROVIDER`, `PAYSTACK_MODE`, `PAYSTACK_SECRET_KEY` | Use `paystack`, `live`, and a live key only in production. A test key is disabled in production. |
-| `PAYSTACK_PLAN_CODE` | Optional mode-specific plan code; leave blank to let Cognify create a monthly NGN plan. Cognify stores the mode with a created plan and replaces an untagged/mismatched saved plan before checkout. Never copy a test plan code into production. |
+| `DEV_LOG_VERIFICATION_LINKS` | Development only; production always disables verification-link logging. |
+| `PAYMENT_PROVIDER`, `PAYSTACK_MODE`, `PAYSTACK_SECRET_KEY` | The current React/Fastify adapter supports Paystack test mode only. Do not configure a live key or run real payments. |
+| `PAYSTACK_PLAN_CODE` | Optional Paystack test plan code; leave blank to let Cognify create a monthly NGN test plan. Do not configure a live plan code. |
 | `ADMIN_EMAIL`, `ADMIN_ACCESS_KEY` | The admin account address and a private key of at least 32 characters. Generate with `openssl rand -hex 32`. |
 | `FREE_USAGE_LIMIT`, `PREMIUM_PRICE_NGN` | Initial SQLite settings; the admin page can change them later. |
 | `PUBLIC_APP_URL` | Deprecated compatibility alias. Use `APP_URL`. |
@@ -29,7 +30,7 @@ Set these values in the host's secret/environment settings. Do not copy real val
 | `ALLOW_PRODUCTION_TEST_EMAIL` | Keep `false`; only temporarily set `true` if the owner explicitly runs the test-email script against production. |
 | `SKIP_LEGACY_ACCOUNT_IMPORT` | Keep unset/false in production. It exists only to isolate automated smoke-test databases. |
 
-The application validates required production email, admin, OAuth, AI, HTTPS origin, secure-cookie, runtime, and port settings before opening the database. Production startup requires canonical `APP_URL`; the old `PUBLIC_APP_URL` name is accepted only as a compatibility fallback outside production. Paystack also requires the key prefix and `PAYSTACK_MODE` to match the environment; mismatched payment settings disable checkout and webhook processing without exposing the key.
+The application validates required production email, admin, OAuth, AI, HTTPS origin, secure-cookie, runtime, and port settings before opening the database. Production startup requires canonical `APP_URL`; the old `PUBLIC_APP_URL` name is accepted only as a compatibility fallback outside production. Payment operations currently accept only Paystack test mode with an `sk_test_...` key. Live-mode checkout is not implemented in the React/Fastify rebuild; keep payment launch disabled until it is added and verified.
 
 ### Reverse proxy and HTTPS
 
@@ -91,9 +92,9 @@ For an explicit production delivery check only, set `ALLOW_PRODUCTION_TEST_EMAIL
 3. In Paystack **Test Mode**, register `https://<staging-domain>/api/paystack/webhook` and enable the transaction/subscription events used by Cognify: `charge.success`, `charge.failed`, `subscription.create`, `subscription.not_renew`, `subscription.disable`, and `invoice.payment_failed`; enable refund events if refunds are used.
 4. Complete a Paystack test checkout. Confirm the callback page keeps Premium locked until the signed webhook is processed, then confirm a duplicate delivery does not create another successful payment.
 5. `npm.cmd run webhook:test -- https://<staging-domain>` sends the same signed, harmless test event twice and checks for two HTTP 200 acknowledgements. It requires `PAYSTACK_MODE=test` and a `sk_test_...` key and refuses production mode. This checks signature handling/idempotent acknowledgement; the checkout test checks subscription state.
-6. After staging passes and the merchant account is activated, configure production with `NODE_ENV=production`, `PAYSTACK_MODE=live`, a live secret key, a live webhook registration at `https://<your-domain>/api/paystack/webhook`, and a live-mode plan code or blank plan setting. Do not run a live checkout as a test. Keep the staging test key and plan code separate from production.
+6. Live payment deployment is not supported by the current React/Fastify adapter. Do not provide a live secret or configure a live webhook until live-mode support has been implemented and verified.
 
-Paystack signs the original webhook body with HMAC SHA512. Cognify verifies the signature before saving the event, acknowledges quickly after persisting it, then processes it from a retryable SQLite queue. The browser return page only displays status; Premium is granted from the signed webhook after transaction verification with Paystack. An explicit `PAYSTACK_PLAN_CODE` is applied when the app starts; if the persisted code has no matching `PAYSTACK_MODE`, Cognify ignores it and creates a fresh plan for the active mode.
+Paystack signs the original webhook body with HMAC SHA512. Cognify verifies the signature before saving the event, acknowledges quickly after persisting it, then processes it from a retryable SQLite queue. The browser return page only displays status; Premium is granted from the signed webhook after transaction verification with Paystack. In this rebuild, checkout and plan creation are limited to Paystack test mode.
 
 ## Host choice and platform setup
 

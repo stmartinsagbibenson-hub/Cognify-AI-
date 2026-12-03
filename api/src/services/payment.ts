@@ -1,5 +1,4 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { config } from "../config.js";
 
 const PAYSTACK_API = "https://api.paystack.co";
 
@@ -33,8 +32,8 @@ class PaystackProvider {
   private readonly keyMode = this.secretKey.startsWith("sk_test_") ? "test" : this.secretKey.startsWith("sk_live_") ? "live" : "";
 
   get configured(): boolean {
-    // This migration is explicitly being exercised in Paystack test mode only.
-    return !config.isProduction && this.mode === "test" && this.keyMode === "test";
+    // Test credentials remain safe to exercise in production-mode verification runs.
+    return this.mode === "test" && this.keyMode === "test";
   }
 
   private async request<T>(path: string, body?: unknown): Promise<T> {

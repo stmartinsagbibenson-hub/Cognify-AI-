@@ -4,17 +4,17 @@ import dotenv from "dotenv";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 export const projectRoot = path.resolve(currentDir, "..", "..");
+const isProduction = process.env.NODE_ENV === "production";
 
-// The API and the legacy server share the root environment file and SQLite path.
-dotenv.config({ path: path.join(projectRoot, ".env") });
+// Development uses the shared root environment file; production reads injected environment only.
+if (!isProduction) dotenv.config({ path: path.join(projectRoot, ".env") });
 
 function parsePort(rawValue: string | undefined, fallback: number): number {
   const parsed = Number.parseInt(rawValue ?? "", 10);
   return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : fallback;
 }
 
-const isProduction = process.env.NODE_ENV === "production";
-const apiPort = parsePort(process.env.API_PORT ?? process.env.PORT, 3001);
+const apiPort = parsePort(process.env.API_PORT ?? process.env.PORT, 3000);
 const appUrl = process.env.APP_URL?.trim() || process.env.PUBLIC_APP_URL?.trim();
 
 export const config = {
@@ -22,6 +22,9 @@ export const config = {
   port: apiPort,
   nodeEnv: process.env.NODE_ENV || "development",
   isProduction,
+  // Local developers can inspect verification links in the API terminal. Staging and production never log them.
+  logVerificationLinks: (process.env.NODE_ENV || "development") === "development"
+    && process.env.DEV_LOG_VERIFICATION_LINKS !== "false",
   trustProxy: process.env.TRUST_PROXY === "true",
   cookieSecure: process.env.COOKIE_SECURE,
   publicAppOrigin: (() => {

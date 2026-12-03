@@ -51,6 +51,24 @@ globalThis.fetch = async (input, options = {}) => {
   }
   if (url.hostname === "api.groq.com" && url.pathname === "/openai/v1/responses") {
     if (body.includes("smoke-provider-rate-limit")) return jsonResponse({ error: { code: "rate_limit_exceeded" } }, 429);
+    const payload = JSON.parse(body);
+    const schemaName = payload.text?.format?.name;
+    if (schemaName === "cognify_practice_questions") {
+      const count = payload.text.format.schema.properties.questions.minItems;
+      return jsonResponse({ output_text: JSON.stringify({ questions: Array.from({ length: count }, (_, index) => ({
+        question: `Smoke question ${index + 1}: what is 2 + 2?`,
+        options: ["3", "4", "5", "6"],
+        answer: 1,
+        explanation: "Two plus two equals four.",
+      })) }) });
+    }
+    if (schemaName === "cognify_flashcards") {
+      const count = payload.text.format.schema.properties.cards.minItems;
+      return jsonResponse({ output_text: JSON.stringify({ cards: Array.from({ length: count }, (_, index) => ({
+        front: `Smoke card ${index + 1}`,
+        back: `Smoke answer ${index + 1}`,
+      })) }) });
+    }
     return jsonResponse({ output_text: "Mock tutor answer: break the question into smaller steps." });
   }
   if (url.hostname === "api.paystack.co") {
@@ -58,25 +76,38 @@ globalThis.fetch = async (input, options = {}) => {
       const request = JSON.parse(body);
       const capture = await readCapture();
       capture.planCreated = true;
+      capture.planAmount = request.amount;
+      if (request.interval !== "annually") {
+        // Exercise the Premium Plus environment override after the individual plan path is used.
+        process.env.PAYSTACK_PREMIUM_PLUS_PLAN_CODE = "PLN_SCHOOL_CONFIGURED";
+      }
       await writeFile(process.env.SMOKE_CAPTURE_PATH, JSON.stringify(capture));
-      return jsonResponse({ status: true, data: { plan_code: "PLN_SMOKE_TEST", amount: request.amount, currency: request.currency } });
+      return jsonResponse({ status: true, data: {
+        plan_code: request.interval === "annually" ? "PLN_SCHOOL_SMOKE" : "PLN_SMOKE_TEST",
+        amount: request.amount,
+        currency: request.currency,
+      } });
     }
     if (url.pathname === "/transaction/initialize") {
       const request = JSON.parse(body);
       const capture = await readCapture();
       capture.planCodeUsed = request.plan;
+      capture.initialized = { reference: request.reference, email: request.email, plan: request.plan };
       await writeFile(process.env.SMOKE_CAPTURE_PATH, JSON.stringify(capture));
-      return jsonResponse({ status: true, data: { authorization_url: "https://checkout.example.test/authorize", reference: request.reference } });
+      return jsonResponse({ status: true, data: { authorization_url: "https://checkout.paystack.com/authorize", reference: request.reference } });
     }
     if (url.pathname.startsWith("/transaction/verify/")) {
       const reference = decodeURIComponent(url.pathname.slice("/transaction/verify/".length));
       const paidAt = new Date().toISOString();
+      const capture = await readCapture();
+      const schoolPayment = reference.startsWith("cognify_plus_");
+      const amount = schoolPayment ? 7_500_000 : 320_000;
       return jsonResponse({ status: true, data: {
-        status: "success", reference, amount: 320000, currency: "NGN", id: "txn_smoke_test",
-        paid_at: paidAt, channel: "card", customer: { email: "smoke-admin@example.com", customer_code: "CUS_SMOKE_TEST" },
-        subscription: { subscription_code: "SUB_SMOKE_TEST", status: "active", amount: 320000, created_at: paidAt,
-          next_payment_date: new Date(Date.now() + 30 * 86_400_000).toISOString(), email_token: "mock-email-token" },
-        plan: { plan_code: "PLN_SMOKE_TEST", amount: 320000, currency: "NGN" }
+        status: "success", reference, amount, currency: "NGN", id: schoolPayment ? "txn_school_smoke" : "txn_smoke_test",
+        paid_at: paidAt, channel: "card", customer: { email: capture.initialized?.email || "smoke-admin@example.com", customer_code: "CUS_SMOKE_TEST" },
+        subscription: { subscription_code: schoolPayment ? "SUB_SCHOOL_SMOKE" : "SUB_SMOKE_TEST", status: "active", amount, created_at: paidAt,
+          next_payment_date: new Date(Date.now() + (schoolPayment ? 365 : 30) * 86_400_000).toISOString(), email_token: "mock-email-token" },
+        plan: { plan_code: schoolPayment ? "PLN_SCHOOL_SMOKE" : "PLN_SMOKE_TEST", amount, currency: "NGN" }
       } });
     }
   }

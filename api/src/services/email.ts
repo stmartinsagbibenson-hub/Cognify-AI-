@@ -43,11 +43,14 @@ function messageHtml(title: string, name: string, body: string, link: string, la
 }
 
 export async function sendVerificationEmail(user: UserRow, token: string) {
-  if (!emailService.configured) return "not_configured";
   const name = firstName(user);
   const url = new URL("/", config.publicAppOrigin);
   url.hash = new URLSearchParams({ verifyEmail: token }).toString();
   const link = url.toString();
+  if (config.logVerificationLinks) {
+    console.info(`[dev] Email verification link for ${user.email}: ${link}`);
+  }
+  if (!emailService.configured) return config.logVerificationLinks ? "logged" : "not_configured";
   const result = await emailService.send({
     to: user.email,
     subject: "Verify your Cognify email address",

@@ -81,8 +81,14 @@ function activeDayCount(value: unknown): number {
 
 let schoolPlanPromise: Promise<string> | null = null;
 async function ensureSchoolPlan(): Promise<string> {
-  const storedCode = getSetting("premium_plus_paystack_plan_code") || "";
-  const storedMode = getSetting("premium_plus_paystack_plan_mode") || "";
+  const configuredCode = process.env.PAYSTACK_PREMIUM_PLUS_PLAN_CODE?.trim() || "";
+  const storedCode = getSetting("paystack_premium_plus_plan_code")
+    || getSetting("premium_plus_paystack_plan_code")
+    || "";
+  const storedMode = getSetting("paystack_premium_plus_plan_mode")
+    || getSetting("premium_plus_paystack_plan_mode")
+    || "";
+  if (configuredCode && paymentProvider.configured) return configuredCode;
   if (storedCode && storedMode === "test") return storedCode;
   if (!paymentProvider.configured) throw new Error("Paystack test mode is not configured.");
   if (!schoolPlanPromise) {
@@ -90,8 +96,8 @@ async function ensureSchoolPlan(): Promise<string> {
       const amount = premiumPlusPriceMinor();
       const plan = await paymentProvider.createAnnualSchoolPlan(amount);
       if (!plan.plan_code || Number(plan.amount) !== amount || plan.currency !== "NGN") throw new Error("Paystack returned a plan with a mismatched amount or currency.");
-      setSetting("premium_plus_paystack_plan_code", plan.plan_code);
-      setSetting("premium_plus_paystack_plan_mode", "test");
+      setSetting("paystack_premium_plus_plan_code", plan.plan_code);
+      setSetting("paystack_premium_plus_plan_mode", "test");
       return plan.plan_code;
     })();
   }
@@ -147,7 +153,7 @@ export async function applySchoolChargeSuccess(data: Record<string, unknown>): P
   const startedAt = verified.paid_at && Number.isFinite(Date.parse(verified.paid_at)) ? new Date(verified.paid_at).toISOString() : now;
   const expiresAt = annualExpiry(verified.subscription, startedAt);
   const customerCode = verified.customer?.customer_code || null;
-  const planCode = verified.plan?.plan_code || String(subscription?.provider_plan_code || getSetting("premium_plus_paystack_plan_code") || "") || null;
+  const planCode = verified.plan?.plan_code || String(subscription?.provider_plan_code || getSetting("paystack_premium_plus_plan_code") || getSetting("premium_plus_paystack_plan_code") || "") || null;
   const emailToken = verified.subscription?.email_token || String(subscription?.provider_email_token || "") || null;
 
   db.exec("BEGIN IMMEDIATE");

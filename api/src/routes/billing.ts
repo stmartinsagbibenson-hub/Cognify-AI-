@@ -186,7 +186,7 @@ export async function processPaystackEvent(event: { event: string; data?: Record
     if (schoolSubscription && subscriptionCodeValue) {
       db.prepare(`UPDATE school_subscriptions SET provider_subscription_id=?,provider_customer_id=COALESCE(?,provider_customer_id),
         provider_plan_code=COALESCE(?,provider_plan_code),provider_email_token=COALESCE(?,provider_email_token),updated_at=? WHERE id=?`)
-        .run(subscriptionCodeValue, customerCode, providerPlanCode || getSetting("premium_plus_paystack_plan_code"), providerEmailToken, new Date().toISOString(), schoolSubscription.id);
+        .run(subscriptionCodeValue, customerCode, providerPlanCode || getSetting("paystack_premium_plus_plan_code") || getSetting("premium_plus_paystack_plan_code"), providerEmailToken, new Date().toISOString(), schoolSubscription.id);
       return;
     }
     const user = email ? db.prepare("SELECT id,provider_subscription_id AS providerSubscriptionId,current_plan AS currentPlan FROM users WHERE email=? COLLATE NOCASE").get(email) as { id: string; providerSubscriptionId: string | null; currentPlan: string } | undefined : undefined;
