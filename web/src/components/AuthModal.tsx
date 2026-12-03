@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, Apple, BookOpen, CheckCircle2, Mail, Phone, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Apple, CheckCircle2, Mail, Phone, ShieldCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
+import { CognifyMark } from "./CognifyMark";
 import { useAuth } from "../context/AuthContext";
 
 type AuthMode = "login" | "signup" | "reset" | "verify" | "phone";
@@ -110,7 +111,7 @@ export function AuthModal() {
   return (
     <div className="auth-gate">
       <motion.div className="auth-art-panel" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
-        <div className="auth-brand"><span className="brand-mark"><BookOpen size={18} /></span><span>Cognify</span></div>
+        <div className="auth-brand"><span className="brand-mark"><CognifyMark /></span><span>Cognify</span></div>
         <div className="auth-art-copy">
           <p className="eyebrow">Made for your study goals</p>
           <h1>Your JAMB prep,<br />at your pace.</h1>
@@ -122,7 +123,7 @@ export function AuthModal() {
       <motion.section className="auth-card auth-main-card liquid-glass" role="dialog" aria-modal="true" aria-labelledby="auth-title" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
         <AnimatePresence mode="wait">
           <motion.div key={mode} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.18 }}>
-            <div className="auth-mobile-brand"><span className="brand-mark"><BookOpen size={17} /></span>Cognify</div>
+            <div className="auth-mobile-brand"><span className="brand-mark"><CognifyMark /></span>Cognify</div>
             <p className="eyebrow">Your study space</p>
             <h2 id="auth-title">{title}</h2>
             <p className="auth-copy">{mode === "signup" ? "Create your account and make learning feel more manageable." : mode === "phone" ? "We will send a short code to your Nigerian mobile number." : mode === "verify" ? "Use the link we sent to finish setting up your profile." : "Pick up where you left off."}</p>

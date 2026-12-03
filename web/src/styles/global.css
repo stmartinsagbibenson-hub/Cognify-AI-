@@ -15,6 +15,7 @@ body {
   color: var(--text-primary);
   background-color: var(--bg-page);
   background-image:
+    repeating-linear-gradient(135deg, transparent 0 31px, var(--bg-pattern) 31px 32px),
     radial-gradient(ellipse at 12% 8%, var(--bg-ambient-1), transparent 37%),
     radial-gradient(ellipse at 87% 18%, var(--bg-ambient-2), transparent 34%),
     radial-gradient(ellipse at 70% 94%, var(--bg-ambient-3), transparent 36%);
@@ -63,6 +64,9 @@ h4,
 .intro-splash-wordmark {
   font-family: var(--font-heading);
   font-optical-sizing: auto;
+  font-variation-settings: var(--font-heading-axes);
+  font-style: normal;
+  letter-spacing: -0.025em;
 }
 
 button:focus-visible,

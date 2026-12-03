@@ -3,6 +3,7 @@ import { BookOpen, CalendarDays, ChevronDown, GraduationCap, House, Layers3, Mes
 import { lazy, Suspense, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { AuthModal } from "../components/AuthModal";
+import { CognifyMark } from "../components/CognifyMark";
 import { ForcePasswordModal } from "../components/ForcePasswordModal";
 import { IntroSplash } from "../components/IntroSplash";
 import { TutorDrawer } from "../components/TutorDrawer";
@@ -93,13 +94,13 @@ export function StudyLayout() {
     <>
       <IntroSplash />
       {!ready ? (
-        <div className="auth-loading"><span className="brand-mark"><BookOpen size={17} /></span><LoaderCircle className="loading-spinner" size={22} />Preparing your study space</div>
+        <div className="auth-loading"><span className="brand-mark"><CognifyMark /></span><LoaderCircle className="loading-spinner" size={22} />Preparing your study space</div>
       ) : !profile ? (
         <AuthModal />
       ) : (
         <div className="study-app">
           <aside className="study-sidebar glass-surface liquid-glass">
-            <NavLink to="/" className="brand-lockup"><span className="brand-mark"><BookOpen size={19} /></span><span>Cognify</span></NavLink>
+            <NavLink to="/" className="brand-lockup"><span className="brand-mark"><CognifyMark /></span><span>Cognify</span></NavLink>
             <div className="sidebar-heading">Your learning</div>
             <nav className="primary-nav" aria-label="Main navigation">
               {visibleNavigation.map(({ to, label, icon: Icon }) => (

@@ -1,6 +1,7 @@
 :root {
-  --font-heading: "DM Sans Variable", sans-serif;
+  --font-heading: "Fraunces Variable", "Fraunces", Georgia, serif;
   --font-body: "DM Sans Variable", sans-serif;
+  --font-heading-axes: "SOFT" 35, "WONK" 1;
 
   --glass-blur: 24px;
   --glass-card-blur: 16px;
