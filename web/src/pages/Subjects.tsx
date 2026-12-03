@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, Atom, BookOpen, ChartNoAxesColumnIncreasing, Check, CircleHelp, FlaskConical, Lightbulb, LoaderCircle, Search, Sparkles, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Atom, BookOpen, ChartNoAxesColumnIncreasing, Check, CircleHelp, FlaskConical, Lightbulb, LoaderCircle, MessageCircle, Search, X, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -87,7 +87,7 @@ export function Subjects() {
     <motion.div className="subjects-page" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }}>
       <header className="subjects-heading">
         <div><p className="eyebrow">Learn at your pace</p><h1>My subjects</h1><p>Choose a curriculum topic, explore a short sample lesson, or ask your tutor for help.</p></div>
-        <span className="subjects-heading-mark"><Sparkles size={17} />{subjects.length} {subjects.length === 1 ? "subject" : "subjects"} selected</span>
+        <span className="subjects-heading-mark"><BookOpen size={17} />{subjects.length} {subjects.length === 1 ? "subject" : "subjects"} selected</span>
       </header>
 
       {loadError && <div className="subjects-sync-alert" role="status"><span>{status}</span><button type="button" className="button-secondary" disabled={loading} onClick={retry}>Retry sync</button></div>}
@@ -114,7 +114,7 @@ export function Subjects() {
           return <motion.article className="subject-learning-card glass-surface" key={subject} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, delay: index * 0.025 }}>
             <div className="subject-card-top"><span className={`subject-learning-icon tone-${index % 4}`}><Icon size={18} /></span>{completed.has(subject) ? <span className="subject-complete-pill"><Check size={12} />Lesson complete</span> : <span className="subject-ready-pill">Ready to study</span>}</div>
             <p className="subject-group-name">{groupForSubject(subject)}</p><h2>{subject}</h2><p className="subject-topic-count">{topicCount} curriculum {topicCount === 1 ? "topic" : "topics"} to explore</p>
-            <div className="subject-card-actions"><button type="button" className="button-primary" onClick={() => chooseSubject(subject)}>Choose a topic<ArrowRight size={15} /></button><button type="button" className="subject-text-action" onClick={() => openTutor({ subject, prompt: `Help me get started with ${subject}. What are the key topics, and can you explain one with a simple example?` })}>Ask your tutor<Sparkles size={14} /></button>{lesson && <button type="button" className="subject-text-action sample-action" onClick={() => setSampleSubject(subject)}>View sample lesson<BookOpen size={14} /></button>}</div>
+            <div className="subject-card-actions"><button type="button" className="button-primary" onClick={() => chooseSubject(subject)}>Choose a topic<ArrowRight size={15} /></button><button type="button" className="subject-text-action" onClick={() => openTutor({ subject, prompt: `Help me get started with ${subject}. What are the key topics, and can you explain one with a simple example?` })}>Ask your tutor<MessageCircle size={14} /></button>{lesson && <button type="button" className="subject-text-action sample-action" onClick={() => setSampleSubject(subject)}>View sample lesson<BookOpen size={14} /></button>}</div>
           </motion.article>;
         })}
       </section>}
@@ -126,7 +126,7 @@ export function Subjects() {
           <motion.section className="sample-lesson-modal glass-surface" role="dialog" aria-modal="true" aria-labelledby="sample-lesson-title" initial={{ opacity: 0, y: 12, scale: 0.99 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.2 }}>
             <header className="sample-lesson-header"><div><p className="eyebrow">{sampleLesson.subject} · Sample lesson</p><h2 id="sample-lesson-title">{sampleLesson.title}</h2></div><button type="button" className="sample-close-button" aria-label="Close sample lesson" onClick={() => setSampleSubject(null)}><X size={17} /></button></header>
             <p className="sample-lesson-intro">{sampleLesson.introduction}</p><div className="sample-lesson-example"><span><Lightbulb size={15} />See it in an example</span><p>{sampleLesson.example}</p></div><p className="sample-lesson-prompt">Put the idea in your own words. You can ask your tutor for a fresh explanation whenever you’re ready.</p>
-            <footer className="sample-lesson-actions"><button type="button" className="button-secondary" onClick={() => { setSampleSubject(null); openTutor({ subject: sampleLesson.subject, prompt: `Teach me more about ${sampleLesson.title.toLocaleLowerCase()}, with a fresh example.` }); }}><Sparkles size={14} />Ask your tutor</button><button type="button" className="button-primary" disabled={sampleCompleted || saving || loading} onClick={markLessonComplete}>{saving ? <LoaderCircle size={14} className="loading-spinner" /> : <Check size={14} />}{sampleCompleted ? "Lesson completed" : "Mark lesson complete"}</button></footer>
+            <footer className="sample-lesson-actions"><button type="button" className="button-secondary" onClick={() => { setSampleSubject(null); openTutor({ subject: sampleLesson.subject, prompt: `Teach me more about ${sampleLesson.title.toLocaleLowerCase()}, with a fresh example.` }); }}><MessageCircle size={14} />Ask your tutor</button><button type="button" className="button-primary" disabled={sampleCompleted || saving || loading} onClick={markLessonComplete}>{saving ? <LoaderCircle size={14} className="loading-spinner" /> : <Check size={14} />}{sampleCompleted ? "Lesson completed" : "Mark lesson complete"}</button></footer>
             <p className="sample-lesson-status" role="status">{sampleCompleted ? "Your lesson progress is saved." : status}</p>
           </motion.section>
         </motion.div>}

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, BookOpenCheck, Check, ChevronRight, CircleHelp, Clock3, LoaderCircle, RefreshCw, Sparkles, Target, Trophy, X } from "lucide-react";
+import { ArrowRight, BookOpenCheck, Check, ChevronRight, CircleHelp, Clock3, LoaderCircle, RefreshCw, Target, Trophy, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, apiRequest, postJson } from "../api/client";
 import { useAuth, type BillingSummary } from "../context/AuthContext";
@@ -159,7 +159,7 @@ export function Practice() {
           </button>
           <span>Generated questions use one AI practice session. Sample questions are always free.</span>
         </div>
-        <div className="practice-hero-orbit" aria-hidden="true"><span /><span /><Sparkles size={15} /></div>
+        <div className="practice-hero-orbit" aria-hidden="true"><span /><span /></div>
       </section>
 
       <section className="practice-lower-grid">
@@ -177,10 +177,10 @@ export function Practice() {
           </div>
         </article>
         <article className="practice-tip-card glass-surface">
-          <span className="practice-tip-icon"><Sparkles size={18} /></span>
+          <span className="practice-tip-icon"><Target size={18} /></span>
           <p className="eyebrow">Make it stick</p>
           <h2>Pause after each explanation.</h2>
-          <p>Say the idea in your own words, then try a different example. That small step helps new knowledge last.</p>
+          <p>Say the idea in your own words, then try a different example. Putting it into practice helps the idea stick.</p>
           <span className="practice-tip-note"><Check size={14} /> Your answer record updates as you go.</span>
         </article>
       </section>
@@ -223,8 +223,8 @@ export function Practice() {
                 <div className="quiz-question-view">
                   <div className="quiz-meta-row"><span>Question {index + 1} of {questions.length}</span><strong>{score} correct so far</strong></div>
                   <div className="quiz-progress-track" role="progressbar" aria-label="Quiz progress" aria-valuemin={0} aria-valuemax={questions.length} aria-valuenow={index + 1}><span style={{ width: String(((index + 1) / questions.length) * 100) + "%" }} /></div>
-                  {notice && <div className="quiz-source-note"><Sparkles size={14} />{notice}</div>}
-                  {source === "ai" && <div className="quiz-source-note positive"><Sparkles size={14} />Fresh questions generated for {subject === "All subjects" ? "your selected subjects" : subject}.</div>}
+                  {notice && <div className="quiz-source-note"><BookOpenCheck size={14} />{notice}</div>}
+                  {source === "ai" && <div className="quiz-source-note positive"><BookOpenCheck size={14} />Fresh questions generated for {subject === "All subjects" ? "your selected subjects" : subject}.</div>}
                   <p className="quiz-subject-label">{current.subject}</p>
                   <h3 className="quiz-question-title">{current.question}</h3>
                   <div className="quiz-options" role="group" aria-label="Answer choices">

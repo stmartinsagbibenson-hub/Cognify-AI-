@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { AlertTriangle, ArrowLeft, ArrowRight, BookOpenCheck, Check, ChevronLeft, ChevronRight, CircleHelp, Flag, GraduationCap, LoaderCircle, RotateCcw, Send, Sparkles, Timer, Trophy } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Check, ChevronLeft, ChevronRight, CircleHelp, Flag, GraduationCap, Lightbulb, LoaderCircle, RotateCcw, Send, Timer, Trophy } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { getExamQuestions, type JambQuestion } from "../data/jambQuestions";
@@ -336,7 +336,7 @@ export function JambExams() {
           </section>
 
           <section className="jamb-bank-note glass-surface">
-            <span><Sparkles size={16} /></span><p><strong>Local sample question bank</strong> — questions are original Cognify practice items and may repeat on a full mock while the bank grows. These are not official past questions.</p>
+            <span><BookOpen size={16} /></span><p><strong>Local sample question bank</strong> — questions are original Cognify practice items and may repeat on a full mock while the bank grows. These are not official past questions.</p>
           </section>
 
           {history.length > 0 && (
@@ -358,7 +358,7 @@ export function JambExams() {
         <section className="jamb-active-exam">
           <header className="jamb-exam-header glass-surface">
             <div className="jamb-exam-brand"><span><GraduationCap size={18} /></span><div><p className="eyebrow">{modes[exam.mode].label}</p><strong>JAMB mock exam</strong></div></div>
-            <div className={"jamb-timer" + (remaining < 5 * 60_000 ? " low" : "")} aria-live="polite"><Timer size={17} /><span>{formatTime(remaining)}</span></div>
+            <div className={"jamb-timer liquid-glass" + (remaining < 5 * 60_000 ? " low" : "")} aria-live="polite"><Timer size={17} /><span>{formatTime(remaining)}</span></div>
             <div className="jamb-exam-stats"><span><Check size={14} />{answered}/{examTotal} answered</span><span><Flag size={14} />{flagged} flagged</span></div>
             <button type="button" className="jamb-submit-top" onClick={() => setConfirmSubmit(true)}><Send size={14} />Submit</button>
           </header>
@@ -474,7 +474,7 @@ export function JambExams() {
                   {isChosen && !isCorrect && <strong>Your answer</strong>}
                 </div>;
               })}</div>
-              <p className="jamb-explanation"><Sparkles size={14} /><span>{question.explanation}</span></p>
+              <p className="jamb-explanation"><Lightbulb size={14} /><span>{question.explanation}</span></p>
             </article>;
           })}</div>
           <div className="jamb-result-actions"><button type="button" className="button-secondary" onClick={() => setView("result")}><ArrowLeft size={15} />Back to result</button><button type="button" className="button-primary" onClick={beginNewExam}><RotateCcw size={15} />New mock exam</button></div>

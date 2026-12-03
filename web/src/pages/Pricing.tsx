@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ArrowRight, Check, CreditCard, LoaderCircle, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, Check, CreditCard, LoaderCircle, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { ApiError, apiRequest, postJson } from "../api/client";
@@ -57,7 +57,7 @@ export function Pricing() {
           {!pricing.paymentConfigured && <div className="billing-notice"><ShieldCheck size={17} /><span>Paystack checkout is currently unavailable. The app will only open checkout when the server is configured for test mode.</span></div>}
           <div className="billing-plan-grid">
             <motion.article className="billing-plan-card glass-surface" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
-              <div className="billing-plan-top"><span className="billing-plan-icon"><Sparkles size={18} /></span><span className="billing-status-pill">{!isPremium && !isSchool ? "Your current plan" : "Starter"}</span></div>
+              <div className="billing-plan-top"><span className="billing-plan-icon"><CreditCard size={18} /></span><span className="billing-status-pill">{!isPremium && !isSchool ? "Your current plan" : "Starter"}</span></div>
               <h2>Free</h2><p className="billing-plan-description">A calm place to build a steady study habit.</p>
               <p className="billing-price">₦0 <span>forever</span></p>
               <ul>{pricing.freeFeatures.map((feature) => <li key={feature}><Check size={15} />{feature}</li>)}</ul>

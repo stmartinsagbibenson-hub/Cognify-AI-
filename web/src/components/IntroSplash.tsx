@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import "./IntroSplash.css";
 
 const INTRO_SESSION_KEY = "cognify-intro-seen";
-const SPLASH_DURATION_MS = 2_200;
+const SPLASH_DURATION_MS = 2_500;
 
 function shouldShowIntro(): boolean {
   if (typeof window === "undefined") return false;
@@ -42,7 +42,7 @@ export function IntroSplash() {
             <span className="intro-splash-blob intro-splash-blob-two" />
             <span className="intro-splash-blob intro-splash-blob-three" />
           </div>
-          <section className="intro-splash-panel glass-surface" aria-label="Cognify learning space">
+          <section className="intro-splash-panel glass-surface liquid-glass" aria-label="Cognify learning space">
             <button type="button" className="intro-splash-skip" onClick={finish}>Skip intro</button>
             <motion.span
               className="intro-splash-mark"
@@ -64,7 +64,7 @@ export function IntroSplash() {
               initial={{ opacity: 0, y: 7 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.82, duration: 0.42, ease: "easeOut" }}
-            >Take a breath. Your next small step is enough.</motion.p>
+            >JAMB is a big goal. We’ll take it one topic at a time.</motion.p>
           </section>
         </motion.div>
       )}

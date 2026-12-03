@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, CalendarDays, ChevronDown, GraduationCap, House, Layers3, Moon, Settings2, Sparkles, Sun, Target, LogOut, LoaderCircle, School, ShieldCheck } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronDown, GraduationCap, House, Layers3, MessageCircle, Moon, Settings2, Sun, Target, LogOut, LoaderCircle, School, ShieldCheck } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { AuthModal } from "../components/AuthModal";
@@ -52,7 +52,7 @@ function CurrentPage() {
   const page = navigation.find((item) => item.to === pathname) || {
     to: pathname,
     label: pathname === "/subscription" ? "Subscription" : pathname === "/pricing" ? "Plans and billing" : "Cognify",
-    icon: Sparkles,
+    icon: BookOpen,
     description: "Account tools",
   };
   const PageIcon = page.icon;
@@ -97,7 +97,7 @@ export function StudyLayout() {
         <AuthModal />
       ) : (
         <div className="study-app">
-          <aside className="study-sidebar glass-surface">
+          <aside className="study-sidebar glass-surface liquid-glass">
             <NavLink to="/" className="brand-lockup"><span className="brand-mark"><BookOpen size={19} /></span><span>Cognify</span></NavLink>
             <div className="sidebar-heading">Your learning</div>
             <nav className="primary-nav" aria-label="Main navigation">
@@ -108,10 +108,10 @@ export function StudyLayout() {
               ))}
             </nav>
             <button type="button" className="nav-link tutor-launch-nav" onClick={() => openTutor()}>
-              <Sparkles size={18} strokeWidth={1.8} /><span>AI tutor</span>
+              <MessageCircle size={18} strokeWidth={1.8} /><span>AI tutor</span>
             </button>
             <div className="sidebar-bottom">
-              <div className="sidebar-note"><span className="note-icon"><Sparkles size={16} /></span><p>Make today count, one small step at a time.</p></div>
+              <div className="sidebar-note"><span className="note-icon"><Target size={16} /></span><p>Pick the subject you want to work on today.</p></div>
               <div className="sidebar-account"><div className="account-avatar">{profile.name.slice(0, 1).toUpperCase()}</div><div className="account-copy"><strong>{profile.name}</strong><span>{profile.school?.schoolName || "Learner"}</span></div><button type="button" aria-label="Account actions" className="account-menu-button" onClick={() => setMenuOpen((open) => !open)}><ChevronDown size={16} /></button>
                 {menuOpen && <div className="account-popover"><NavLink to="/settings" onClick={() => setMenuOpen(false)}>Profile & settings</NavLink><button type="button" onClick={doSignOut}><LogOut size={15} />Sign out</button></div>}
               </div>
@@ -119,7 +119,7 @@ export function StudyLayout() {
           </aside>
 
           <main className="study-main">
-            <header className="study-topbar">
+            <header className="study-topbar liquid-glass">
               <div><p className="topbar-greeting">Good to see you, {profile.name.split(/\s+/)[0]}</p><span className="topbar-subtitle">Your space to learn and grow</span></div>
               <div className="topbar-actions">
                 <button type="button" className="icon-button theme-toggle" onClick={toggleMode} aria-label={`Switch to ${mode === "light" ? "dark" : "light"} mode`}>{mode === "light" ? <Moon size={18} /> : <Sun size={18} />}<span>{mode === "light" ? "Dark" : "Light"}</span></button>
@@ -131,14 +131,14 @@ export function StudyLayout() {
             <div className="study-page-content"><CurrentPage /></div>
           </main>
 
-          <nav className="mobile-nav glass-surface" aria-label="Mobile navigation">
+          <nav className="mobile-nav glass-surface liquid-glass" aria-label="Mobile navigation">
             {visibleNavigation.map(({ to, label, icon: Icon }) => (
               <NavLink end={to === "/"} key={to} to={to} className={({ isActive }) => `mobile-nav-link${isActive ? " active" : ""}`}>
                 <Icon size={18} strokeWidth={1.8} /><span>{label === "JAMB exams" ? "JAMB" : label.replace("My ", "")}</span>
               </NavLink>
             ))}
             <button type="button" className="mobile-nav-link tutor-launch-mobile" onClick={() => openTutor()}>
-              <Sparkles size={18} strokeWidth={1.8} /><span>AI tutor</span>
+              <MessageCircle size={18} strokeWidth={1.8} /><span>AI tutor</span>
             </button>
           </nav>
           <AnimatePresence>{profile.mustChangePassword && <ForcePasswordModal />}</AnimatePresence>

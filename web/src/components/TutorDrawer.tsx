@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, BookOpen, Check, ChevronDown, LoaderCircle, MessageCircle, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowUp, BookOpen, Check, ChevronDown, LoaderCircle, MessageCircle, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ApiError, apiRequest, postJson } from "../api/client";
 import { useAuth, type BillingSummary } from "../context/AuthContext";
@@ -185,11 +185,11 @@ export function TutorDrawer() {
           <motion.button className="tutor-backdrop" type="button" aria-label="Close AI tutor"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }} onClick={() => !sending && closeTutor()} />
-          <motion.aside className="tutor-drawer glass-surface" role="dialog" aria-modal="true" aria-labelledby="tutor-title"
+          <motion.aside className="tutor-drawer" role="dialog" aria-modal="true" aria-labelledby="tutor-title"
             initial={{ x: "100%", opacity: 0.85 }} animate={{ x: 0, opacity: 1 }} exit={{ x: "100%", opacity: 0.85 }}
             transition={{ type: "spring", stiffness: 340, damping: 34 }}>
             <header className="tutor-header">
-              <div className="tutor-brand-mark"><Sparkles size={19} /></div>
+              <div className="tutor-brand-mark"><MessageCircle size={19} /></div>
               <div className="tutor-heading-copy"><p className="eyebrow">Cognify learning companion</p><h2 id="tutor-title">AI tutor</h2></div>
               <div className="tutor-header-actions">
                 <button type="button" className="tutor-icon-button" onClick={clearHistory} disabled={sending || messages.length === 0} aria-label="Clear chat history"><Trash2 size={16} /></button>
@@ -206,7 +206,7 @@ export function TutorDrawer() {
               </span>
             </div>
             {!statusLoading && status && !status.configured && (
-              <div className="tutor-preview-note"><Sparkles size={14} /><span>Offline preview is on. Sample answers are labelled; connect the tutor for personalized help.</span></div>
+              <div className="tutor-preview-note"><BookOpen size={14} /><span>Offline preview is on. Sample answers are labelled; connect the tutor for personalized help.</span></div>
             )}
             <div className="tutor-messages" ref={scrollRef} aria-live="polite">
               {messages.length === 0 ? (
@@ -214,20 +214,20 @@ export function TutorDrawer() {
                   <span className="tutor-welcome-icon"><MessageCircle size={21} /></span>
                   <p className="eyebrow">A calm place to start</p>
                   <h3>What are you learning today?</h3>
-                  <p>Ask a question and we’ll work through it one step at a time.</p>
+                  <p>Tell me what topic or question is giving you trouble. We can work through it together.</p>
                   <div className="tutor-starters">{starterPrompts.map((prompt) => <button type="button" key={prompt} onClick={() => setDraft(prompt)}>{prompt}<ArrowUp size={14} /></button>)}</div>
                 </div>
               ) : messages.map((message, index) => (
                 <article className={"tutor-message " + message.role + (message.preview ? " preview" : "")} key={profile.id + "-" + index}>
-                  <span className="tutor-message-avatar">{message.role === "assistant" ? <Sparkles size={14} /> : profile.name.slice(0, 1).toUpperCase()}</span>
+                  <span className="tutor-message-avatar">{message.role === "assistant" ? <MessageCircle size={14} /> : profile.name.slice(0, 1).toUpperCase()}</span>
                   <div className="tutor-message-content">
-                    {message.preview && <div className="tutor-preview-label"><Sparkles size={12} /> Offline sample</div>}
+                    {message.preview && <div className="tutor-preview-label"><BookOpen size={12} /> Offline sample</div>}
                     <div className="tutor-markdown"><TutorMarkdown content={message.content} /></div>
                     {message.role === "assistant" && !message.preview && index === messages.length - 1 && <span className="tutor-message-foot"><Check size={12} />Take your time. Ask a follow-up if you need one.</span>}
                   </div>
                 </article>
               ))}
-              {sending && <div className="tutor-typing"><span className="tutor-message-avatar"><Sparkles size={14} /></span><span><i /><i /><i /></span><span className="sr-only">Tutor is thinking</span></div>}
+              {sending && <div className="tutor-typing"><span className="tutor-message-avatar"><MessageCircle size={14} /></span><span><i /><i /><i /></span><span className="sr-only">Tutor is thinking</span></div>}
             </div>
             <form className="tutor-composer" onSubmit={submit}>
               <label className="sr-only" htmlFor="tutor-input">Ask your tutor a question</label>

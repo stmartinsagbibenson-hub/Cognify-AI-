@@ -33,6 +33,7 @@ Phase 14 (production verification and cleanup) is implemented and code-verified.
 - Local development can explicitly enable verification and password-reset link logging with `DEV_LOG_AUTH_LINKS=true`; production always disables it. The API doctor reports the configured email provider without revealing credential values.
 - API-local helper commands now cover `doctor`/`check-config`, `email:test`, `db:backup`, and `webhook:test`; root npm scripts forward to them. These helpers use the React/Fastify API configuration and do not import old root server modules.
 - The React intro is a timed, token-driven splash; it does not request the legacy video. The original root video remains untouched.
+- The visual refresh uses the Harmattan palette and self-hosted Fraunces/DM Sans fonts. Tokenized liquid glass is applied to the login card, navigation, controls, Overview hero and stats, and JAMB timer; dense study and billing content stays on solid surfaces. Reduced-transparency and unsupported-blur fallbacks use solid surfaces.
 - The school Premium Plus plan setting now reads/writes the canonical key and accepts the legacy key as a fallback. School activity details and student active-day totals are returned in displayable forms.
 - The README run instructions now describe the API/web split.
 
@@ -60,6 +61,7 @@ Run `npm run typecheck`, `npm run build`, and `npm run smoke` from the root. The
 - The production smoke flows use mocked providers and fake test credentials; no live provider calls were made. The webhook signature validation and duplicate-event handling passed.
 - The current API payment adapter accepts Paystack test mode only. Live payment support is open and must not be configured or used yet.
 - Browser based interaction checks for the listed screens were not completed: the desktop computer-use tool stopped because it could not establish the active browser URL with enough confidence. The HTTP smoke verifies route delivery and API behavior, but does not verify visual layout or button interactions. Docker image build was not run.
+- The refreshed web styles passed typecheck/build. Browser visual review remains open: the local production preview started, but the in-app browser could not reach the preview listener, so desktop/phone rendering was not confirmed here.
 - The doctor loaded the root `.env` through dotenv to report only sanitized provider/configuration status; it printed no credential values. No live database/schema or files under `data/`, `backups/`, or `node_modules` were read or changed.
 
 ## Plan findings audit

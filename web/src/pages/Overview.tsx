@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ArrowRight, BookOpen, CalendarCheck2, ChartNoAxesColumnIncreasing, Clock3, Flame, RefreshCw, Sparkles, Target, Trophy } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarCheck2, ChartNoAxesColumnIncreasing, Clock3, Flame, GraduationCap, MessageCircle, RefreshCw, Target, Trophy } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { apiRequest } from "../api/client";
@@ -52,7 +52,7 @@ function UsageCard() {
   return (
     <section className="usage-card glass-surface" aria-labelledby="usage-title">
       <div className="section-card-heading">
-        <span className="section-icon"><Sparkles size={17} /></span>
+        <span className="section-icon"><BookOpen size={17} /></span>
         <span className="eyebrow">Your plan</span>
       </div>
       <div className="plan-name-row"><h2 id="usage-title">{planName}</h2><span className={`plan-pill ${paid ? "paid" : "free"}`}>{schoolPlan ? "School" : paid ? "Active" : "Current"}</span></div>
@@ -100,32 +100,32 @@ export function Overview() {
   return (
     <motion.div className="overview-page" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }}>
       <div className="overview-heading">
-        <div><p className="eyebrow">{dateLabel}</p><h1>{greeting()}, {profile?.name.split(/\s+/)[0]}.</h1><p>Take a breath, choose one small step, and build from there.</p></div>
-        <div className="overview-heading-mark"><Sparkles size={19} /><span>One step at a time</span></div>
+        <div><p className="eyebrow">{dateLabel}</p><h1>{greeting()}, {profile?.name.split(/\s+/)[0]}.</h1><p>JAMB prep takes patience. Choose a topic and we’ll work through it together.</p></div>
+        <div className="overview-heading-mark"><GraduationCap size={19} /><span>Steady JAMB prep</span></div>
       </div>
 
       <div className="overview-grid">
         <div className="overview-main-column">
-          <section className="overview-hero glass-surface">
+          <section className="overview-hero glass-surface liquid-glass">
             <div className="hero-copy">
               <span className="hero-icon"><BookOpen size={20} /></span>
               <p className="eyebrow">Your learning, your pace</p>
-              <h2>Make today a good study day.</h2>
-              <p>Start with a topic you care about. A short, focused session is a great place to begin.</p>
+              <h2>Build your JAMB confidence.</h2>
+              <p>Pick a subject and practise one question at a time. You can come back to any topic whenever you need.</p>
               <div className="overview-actions">
                 <NavLink className="button-primary overview-primary-action" to="/subjects">Choose a subject <ArrowRight size={16} /></NavLink>
                 <button type="button" className="button-secondary overview-tutor-action" onClick={() => openTutor()}>
-                  <Sparkles size={15} />Ask the AI tutor
+                  <MessageCircle size={15} />Ask your tutor
                 </button>
               </div>
             </div>
-            <div className="hero-illustration" aria-hidden="true"><div className="hero-illustration-ring" /><div className="hero-illustration-book"><BookOpen size={37} /></div><span className="hero-illustration-spark spark-a"><Sparkles size={16} /></span><span className="hero-illustration-spark spark-b"><Sparkles size={13} /></span></div>
+            <div className="hero-illustration" aria-hidden="true"><div className="hero-illustration-ring" /><div className="hero-illustration-book"><BookOpen size={37} /></div></div>
           </section>
 
           <section className="stats-grid" aria-label="Learning progress">
-            <article className="stat-tile glass-surface"><div className="stat-tile-top"><span className="stat-icon teal-icon"><Clock3 size={17} /></span><span className="stat-caption">This week</span></div><strong>{loading || !data ? "—" : formatDuration(data.stats.minutesThisWeek)}</strong><p>Focused study time</p></article>
-            <article className="stat-tile glass-surface"><div className="stat-tile-top"><span className="stat-icon warm-icon"><Target size={17} /></span><span className="stat-caption">Practice</span></div><strong>{loading || !data ? "—" : data.stats.quizAccuracy === null ? "—" : `${data.stats.quizAccuracy}%`}</strong><p>{data?.stats.quizAnswered ? `${data.stats.quizCorrect} correct of ${data.stats.quizAnswered} answered` : "Your quiz score will show here"}</p></article>
-            <article className="stat-tile glass-surface"><div className="stat-tile-top"><span className="stat-icon amber-icon"><Flame size={17} /></span><span className="stat-caption">Current rhythm</span></div><strong>{loading || !data ? "—" : `${data.stats.currentStreak} ${data.stats.currentStreak === 1 ? "day" : "days"}`}</strong><p>{data?.stats.currentStreak ? "Keep your learning habit going" : "Check in today to start a streak"}</p></article>
+            <article className="stat-tile glass-surface liquid-glass"><div className="stat-tile-top"><span className="stat-icon teal-icon"><Clock3 size={17} /></span><span className="stat-caption">This week</span></div><strong>{loading || !data ? "—" : formatDuration(data.stats.minutesThisWeek)}</strong><p>Focused study time</p></article>
+            <article className="stat-tile glass-surface liquid-glass"><div className="stat-tile-top"><span className="stat-icon warm-icon"><Target size={17} /></span><span className="stat-caption">Practice</span></div><strong>{loading || !data ? "—" : data.stats.quizAccuracy === null ? "—" : `${data.stats.quizAccuracy}%`}</strong><p>{data?.stats.quizAnswered ? `${data.stats.quizCorrect} correct of ${data.stats.quizAnswered} answered` : "Your quiz score will show here"}</p></article>
+            <article className="stat-tile glass-surface liquid-glass"><div className="stat-tile-top"><span className="stat-icon amber-icon"><Flame size={17} /></span><span className="stat-caption">Current rhythm</span></div><strong>{loading || !data ? "—" : `${data.stats.currentStreak} ${data.stats.currentStreak === 1 ? "day" : "days"}`}</strong><p>{data?.stats.currentStreak ? "Keep your learning habit going" : "Check in today to start a streak"}</p></article>
           </section>
 
           <section className="weekly-card glass-surface">
@@ -147,7 +147,7 @@ export function Overview() {
 
         <aside className="overview-side-column">
           <UsageCard />
-          <section className="next-step-card glass-surface"><div className="section-card-heading"><span className="section-icon warm-section-icon"><CalendarCheck2 size={17} /></span><span className="eyebrow">A gentle next step</span></div><h2>Plan a little time for yourself.</h2><p>Choose one goal for today, then come back when it feels right.</p><NavLink to="/planner" className="next-step-link">Open your planner <ArrowRight size={15} /></NavLink></section>
+          <section className="next-step-card glass-surface"><div className="section-card-heading"><span className="section-icon warm-section-icon"><CalendarCheck2 size={17} /></span><span className="eyebrow">A good time to revise</span></div><h2>Make a little room for revision today.</h2><p>Choose one topic to revisit, then call it a win for today.</p><NavLink to="/planner" className="next-step-link">Open your planner <ArrowRight size={15} /></NavLink></section>
           <section className="quick-links-card glass-surface"><div className="section-card-heading"><span className="section-icon"><Trophy size={17} /></span><span className="eyebrow">Jump back in</span></div><NavLink to="/practice"><span><Target size={16} />Practice a few questions</span><ArrowRight size={15} /></NavLink><NavLink to="/exams"><span><BookOpen size={16} />Prepare for JAMB</span><ArrowRight size={15} /></NavLink></section>
         </aside>
       </div>

@@ -2,7 +2,7 @@
 .planner-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; padding: 4px 2px 0; }
 .planner-heading h1 { margin: 7px 0 5px; font-size: clamp(1.8rem, 3.4vw, 2.8rem); letter-spacing: -0.065em; line-height: 1.05; }
 .planner-heading > div > p:last-child { margin: 0; color: var(--text-secondary); font-size: 0.84rem; }
-.planner-heading-mark { display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--surface); color: var(--accent); font-size: 0.69rem; font-weight: 750; }
+.planner-heading-mark { display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--surface); color: var(--accent-strong); font-size: 0.69rem; font-weight: 750; }
 .planner-sync-alert { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 13px; border: 1px solid var(--accent-warm-soft); border-radius: var(--radius-sm); background: var(--accent-warm-soft); color: var(--text-secondary); font-size: 0.68rem; line-height: 1.4; }
 .planner-sync-alert .button-secondary { min-height: 32px; padding: 0 9px; font-size: 0.63rem; }
 .planner-top-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(255px, 0.7fr); gap: 14px; align-items: stretch; }
@@ -11,14 +11,14 @@
 .planner-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .planner-card-heading .eyebrow { margin: 0; font-size: 0.58rem; }
 .planner-card-heading h2 { margin: 5px 0 0; font-size: 1.18rem; letter-spacing: -0.045em; }
-.planner-task-icon, .planner-streak-icon { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid var(--accent-soft); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent); }
-.planner-streak-icon { border-color: var(--accent-warm-soft); background: var(--accent-warm-soft); color: var(--accent-warm); }
+.planner-task-icon, .planner-streak-icon { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid var(--accent-soft); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-strong); }
+.planner-streak-icon { border-color: color-mix(in srgb, var(--accent-gold) 36%, var(--border)); background: color-mix(in srgb, var(--accent-gold) 18%, var(--surface)); color: var(--accent-gold-text); }
 .planner-plan-progress { display: grid; gap: 8px; margin-top: 20px; }
 .planner-plan-progress > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-secondary); font-size: 0.65rem; }
 .planner-plan-progress > div strong { color: var(--text-primary); }
-.planner-plan-progress > div > strong { color: var(--accent); }
+.planner-plan-progress > div > strong { color: var(--accent-strong); }
 .planner-progress-track { height: 6px; overflow: hidden; border-radius: var(--radius-full); background: var(--surface-input); }
-.planner-progress-track i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width var(--duration-page) var(--ease-out); }
+.planner-progress-track i { display: block; height: 100%; border-radius: inherit; background: var(--progress-fill); transition: width var(--duration-page) var(--ease-out); }
 .planner-task-list { display: grid; gap: 7px; margin-top: 15px; }
 .planner-task-row { display: flex; align-items: center; gap: 9px; min-height: 59px; padding: 8px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease; }
 .planner-task-row.is-complete { border-color: var(--accent-soft); background: color-mix(in srgb, var(--surface) 76%, var(--accent-soft)); }
@@ -26,22 +26,22 @@
 .planner-task-main input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 .planner-checkbox { display: grid; width: 22px; height: 22px; flex: 0 0 auto; place-items: center; border: 1px solid var(--border-strong); border-radius: var(--radius-xs); background: var(--surface-input); color: transparent; transition: background var(--duration-fast) ease, border-color var(--duration-fast) ease, color var(--duration-fast) ease; }
 .planner-task-main input:focus-visible + .planner-checkbox { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
-.planner-task-main input:checked + .planner-checkbox { border-color: var(--accent); background: var(--accent); color: var(--accent-contrast); }
+.planner-task-main input:checked + .planner-checkbox { border-color: var(--primary); background: var(--primary); color: var(--primary-contrast); }
 .planner-task-main input:disabled + .planner-checkbox { opacity: 0.55; }
 .planner-task-copy { display: grid; min-width: 0; gap: 3px; }
 .planner-task-copy strong { overflow: hidden; color: var(--text-primary); font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
 .planner-task-row.is-complete .planner-task-copy strong { color: var(--text-secondary); text-decoration: line-through; text-decoration-color: var(--text-muted); }
 .planner-task-copy small { color: var(--text-muted); font-size: 0.59rem; }
 .planner-remove-task { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; border: 1px solid transparent; border-radius: var(--radius-xs); background: transparent; color: var(--text-muted); cursor: pointer; }
-.planner-remove-task:hover:not(:disabled) { border-color: var(--status-error-bg); background: var(--status-error-bg); color: var(--status-error); }
+.planner-remove-task:hover:not(:disabled) { border-color: var(--status-error-bg); background: var(--status-error-bg); color: var(--status-error-text); }
 .planner-remove-task:disabled { opacity: 0.45; cursor: not-allowed; }
-.planner-add-button { display: inline-flex; min-height: 37px; align-items: center; gap: 6px; margin-top: 10px; padding: 0 11px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: transparent; color: var(--accent); font: inherit; font-size: 0.67rem; font-weight: 750; cursor: pointer; }
-.planner-add-button:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.planner-add-button { display: inline-flex; min-height: 37px; align-items: center; gap: 6px; margin-top: 10px; padding: 0 11px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: transparent; color: var(--accent-strong); font: inherit; font-size: 0.67rem; font-weight: 750; cursor: pointer; }
+.planner-add-button:hover:not(:disabled) { border-color: var(--accent-strong); background: var(--accent-soft); }
 .planner-add-button:disabled { opacity: 0.5; cursor: not-allowed; }
 .planner-add-form { display: grid; grid-template-columns: minmax(0, 1fr) 120px; align-items: end; gap: 9px; margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
 .planner-add-form label { display: grid; gap: 5px; color: var(--text-secondary); font-size: 0.6rem; font-weight: 750; }
 .planner-add-form input { width: 100%; min-height: 36px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--radius-xs); outline: 0; background: var(--surface-input); color: var(--text-primary); font: inherit; font-size: 0.68rem; }
-.planner-add-form input:focus { border-color: var(--accent); }
+.planner-add-form input:focus { border-color: var(--accent-strong); }
 .planner-add-form > div { display: flex; grid-column: 1 / -1; gap: 7px; }
 .planner-add-form .button-primary, .planner-add-form .button-secondary { min-height: 34px; gap: 5px; padding: 0 10px; font-size: 0.64rem; }
 .planner-limit-note { margin: 8px 0 0; color: var(--text-muted); font-size: 0.59rem; }
@@ -57,11 +57,11 @@
 .planner-week-dots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; padding: 11px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .planner-week-dots > span { display: grid; justify-items: center; gap: 5px; color: var(--text-muted); font-size: 0.54rem; }
 .planner-week-dots i { width: 10px; height: 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--surface-input); }
-.planner-week-dots > span.active i { border-color: var(--accent); background: var(--accent); }
-.planner-week-dots > span.today { color: var(--accent); font-weight: 850; }
+.planner-week-dots > span.active i { border-color: var(--accent-gold); background: var(--accent-gold); }
+.planner-week-dots > span.today { color: var(--accent-strong); font-weight: 850; }
 .planner-week-dots > span.today i { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
 .planner-best-streak { display: flex; align-items: center; gap: 5px; margin: 13px 0; color: var(--text-secondary); font-size: 0.63rem; }
-.planner-best-streak svg { color: var(--accent-warm); }
+.planner-best-streak svg { color: var(--accent-gold-text); }
 .planner-best-streak strong { color: var(--text-primary); }
 .planner-quiz-stat { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding: 11px 0 0; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 0.63rem; }
 .planner-quiz-stat > strong { color: var(--text-primary); font-size: 1rem; }
@@ -74,7 +74,7 @@
 .planner-week-heading > div:first-child > p:last-child { margin: 0; color: var(--text-secondary); font-size: 0.66rem; }
 .planner-week-controls { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 0.65rem; font-weight: 750; }
 .planner-week-nav { display: grid; width: 31px; height: 31px; place-items: center; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--surface); color: var(--text-secondary); cursor: pointer; }
-.planner-week-nav:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.planner-week-nav:hover:not(:disabled) { border-color: var(--accent-strong); color: var(--accent-strong); }
 .planner-week-nav:disabled { opacity: 0.4; cursor: default; }
 .planner-chart { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 7px; height: 205px; margin-top: 25px; }
 .planner-chart-y-labels { display: flex; flex-direction: column; justify-content: space-between; padding: 0 0 22px; color: var(--text-muted); font-size: 0.56rem; text-align: right; }
@@ -84,13 +84,13 @@
 .planner-chart-bars { position: absolute; inset: 0 0 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .planner-chart-day { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: flex-end; gap: 7px; }
 .planner-chart-bar { display: block; width: min(30px, 70%); min-height: 0; border: 1px solid var(--accent-soft); border-radius: var(--radius-full) var(--radius-full) var(--radius-xs) var(--radius-xs); background: var(--accent-soft); transition: height var(--duration-page) var(--ease-out), background var(--duration-fast) ease; }
-.planner-chart-day.active .planner-chart-bar { background: color-mix(in srgb, var(--accent) 62%, var(--surface)); }
-.planner-chart-day.today .planner-chart-bar { border-color: var(--accent); background: var(--accent); }
+.planner-chart-day.active .planner-chart-bar { background: color-mix(in srgb, var(--progress-fill) 62%, var(--surface)); }
+.planner-chart-day.today .planner-chart-bar { border-color: var(--accent-gold); background: var(--progress-fill); }
 .planner-chart-day small { color: var(--text-muted); font-size: 0.58rem; }
-.planner-chart-day.today small { color: var(--accent); font-weight: 850; }
+.planner-chart-day.today small { color: var(--accent-strong); font-weight: 850; }
 .planner-week-footer { display: flex; align-items: center; gap: 8px; margin-top: 11px; padding-top: 11px; border-top: 1px solid var(--border); }
 .planner-week-footer > span:first-child { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 0.59rem; }
-.planner-week-footer > span:first-child i { width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--accent); }
+.planner-week-footer > span:first-child i { width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--progress-fill); }
 .planner-week-footer > strong { margin-left: auto; color: var(--text-primary); font-size: 0.85rem; }
 .planner-week-footer > strong small { color: var(--text-muted); font-size: 0.58rem; font-weight: 600; }
 .planner-week-range { color: var(--text-muted); font-size: 0.57rem; }

@@ -11,13 +11,13 @@ type SettingsTab = "preferences" | "appearance";
 const themes: Array<{ value: ThemeMode; label: string; detail: string; icon: typeof Sun }> = [
   { value: "light", label: "Light", detail: "Warm cream surfaces", icon: Sun },
   { value: "dark", label: "Dark", detail: "Deep, quiet contrast", icon: Moon },
-  { value: "custom", label: "Custom", detail: "Light canvas with your chosen accent", icon: Palette },
+  { value: "custom", label: "Custom", detail: "Cream canvas with your chosen accent", icon: Palette },
 ];
 
 const accents: Array<{ value: AccentPalette; label: string; detail: string }> = [
-  { value: "teal", label: "Lagoon", detail: "Deep teal" },
-  { value: "coral", label: "Clay", detail: "Soft coral" },
-  { value: "amber", label: "Harvest", detail: "Muted amber" },
+  { value: "teal", label: "Forest", detail: "JAMB green" },
+  { value: "coral", label: "Coral", detail: "Warm coral" },
+  { value: "amber", label: "Gold", detail: "Study highlights" },
 ];
 
 export function Settings() {

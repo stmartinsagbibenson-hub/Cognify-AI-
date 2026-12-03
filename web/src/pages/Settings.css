@@ -19,7 +19,7 @@
   border: 1px solid var(--border);
   border-radius: 15px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-strong);
 }
 
 .settings-heading h1 {
@@ -47,8 +47,6 @@
   gap: 5px;
   padding: 7px;
   border-radius: var(--radius-md);
-  backdrop-filter: var(--blur-soft);
-  -webkit-backdrop-filter: var(--blur-soft);
 }
 
 .settings-tabs button {
@@ -69,7 +67,7 @@
 
 .settings-tabs button > svg:last-child {
   margin-left: auto;
-  color: var(--accent);
+  color: var(--accent-strong);
 }
 
 .settings-tabs button:hover,
@@ -83,8 +81,6 @@
   min-width: 0;
   padding: clamp(18px, 3vw, 29px);
   border-radius: var(--radius-lg);
-  backdrop-filter: var(--blur-soft);
-  -webkit-backdrop-filter: var(--blur-soft);
 }
 
 .settings-panel-heading {
@@ -234,8 +230,8 @@
   font-size: 0.68rem;
 }
 
-.settings-feedback-error { color: var(--status-error); }
-.settings-feedback-success { color: var(--status-success); }
+.settings-feedback-error { color: var(--status-error-text); }
+.settings-feedback-success { color: var(--status-success-text); }
 
 .settings-save-button {
   min-height: 39px;
@@ -310,7 +306,7 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface-strong);
-  color: var(--accent);
+  color: var(--accent-strong);
 }
 
 .theme-choice strong {
@@ -332,8 +328,8 @@
   height: 20px;
   place-items: center;
   border-radius: var(--radius-full);
-  background: var(--accent);
-  color: var(--accent-contrast);
+  background: var(--primary);
+  color: var(--primary-contrast);
 }
 
 .accent-picker-heading {
@@ -386,7 +382,7 @@
 
 .accent-choice strong { font-size: 0.68rem; }
 .accent-choice small { color: var(--text-muted); font-size: 0.57rem; }
-.accent-choice > svg { margin-left: auto; color: var(--accent); }
+.accent-choice > svg { margin-left: auto; color: var(--accent-strong); }
 
 .appearance-footnote {
   display: flex;
@@ -397,7 +393,7 @@
   font-size: 0.64rem;
 }
 
-.appearance-footnote svg { color: var(--status-success); }
+.appearance-footnote svg { color: var(--status-success-text); }
 
 @media (max-width: 820px) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); }

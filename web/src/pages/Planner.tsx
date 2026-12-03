@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { CalendarCheck2, Check, ChevronLeft, ChevronRight, Clock3, Flame, LoaderCircle, Plus, Sparkles, Trash2 } from "lucide-react";
+import { CalendarCheck2, Check, ChevronLeft, ChevronRight, Clock3, Flame, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "../context/AuthContext";
 import { lagosDateKey, useStudyWorkspace, type StudyProgress, type StudyWorkspace } from "../hooks/useStudyWorkspace";
@@ -209,7 +209,7 @@ export function Planner() {
           <div className="planner-week-dots" aria-label="This week's activity">
             {weekDays(workspace.progress, 0, today).map((day) => <span className={`${day.active ? "active" : ""}${day.today ? " today" : ""}`} key={day.date} title={`${day.label}: ${day.active ? "activity recorded" : "no activity yet"}`}><i />{day.label.slice(0, 1)}</span>)}
           </div>
-          <p className="planner-best-streak"><Sparkles size={14} />Best streak: <strong>{highestStreak} {highestStreak === 1 ? "day" : "days"}</strong></p>
+          <p className="planner-best-streak"><Flame size={14} />Best streak: <strong>{highestStreak} {highestStreak === 1 ? "day" : "days"}</strong></p>
           <div className="planner-quiz-stat"><span>Practice answers correct</span><strong>{correct} <small>/ {answered}</small></strong></div>
           <p className="planner-streak-footnote">Quiz results and completed study tasks both count toward your active days.</p>
         </section>
