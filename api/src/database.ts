@@ -14,6 +14,17 @@ db.exec(`
   PRAGMA synchronous = NORMAL;
 `);
 
+export function getSetting(key: string): string | null {
+  const row = db.prepare("SELECT value FROM app_settings WHERE key=?").get(key) as { value: string } | undefined;
+  return row?.value ?? null;
+}
+
+export function setSetting(key: string, value: string): void {
+  db.prepare(`INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,?)
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`)
+    .run(key, value, new Date().toISOString());
+}
+
 // These CREATE statements are intentionally additive. Existing tables and rows
 // are left in place; the checks below only add columns missing from older DBs.
 db.exec(`

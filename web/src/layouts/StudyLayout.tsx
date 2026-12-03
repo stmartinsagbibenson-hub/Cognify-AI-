@@ -19,6 +19,9 @@ const Flashcards = lazy(async () => ({ default: (await import("../pages/Flashcar
 const Planner = lazy(async () => ({ default: (await import("../pages/Planner")).Planner }));
 const Subjects = lazy(async () => ({ default: (await import("../pages/Subjects")).Subjects }));
 const PracticePage = lazy(async () => ({ default: (await import("../pages/Practice")).Practice }));
+const PricingPage = lazy(async () => ({ default: (await import("../pages/Pricing")).Pricing }));
+const SubscriptionPage = lazy(async () => ({ default: (await import("../pages/Subscription")).Subscription }));
+const PaymentResultPage = lazy(async () => ({ default: (await import("../pages/PaymentResult")).PaymentResult }));
 
 const navigation = [
   { to: "/", label: "Overview", icon: House, description: "Your learning home" },
@@ -38,6 +41,9 @@ function CurrentPage() {
   if (pathname === "/flashcards") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Loading your flashcards</div>}><Flashcards /></Suspense>;
   if (pathname === "/planner") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Loading your planner</div>}><Planner /></Suspense>;
   if (pathname === "/subjects") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Loading your subjects</div>}><Subjects /></Suspense>;
+  if (pathname === "/pricing") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Loading plans</div>}><PricingPage /></Suspense>;
+  if (pathname === "/subscription") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Loading subscription</div>}><SubscriptionPage /></Suspense>;
+  if (pathname === "/payment/success") return <Suspense fallback={<div className="jamb-route-loading"><LoaderCircle size={20} className="loading-spinner" />Checking payment</div>}><PaymentResultPage /></Suspense>;
   if (pathname === "/settings") return <Settings />;
   const page = navigation.find((item) => item.to === pathname) || {
     to: pathname,

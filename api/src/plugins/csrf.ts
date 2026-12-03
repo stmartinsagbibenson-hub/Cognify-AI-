@@ -25,6 +25,8 @@ export function installCsrfProtection(app: FastifyInstance): void {
     // Apple posts its authorization result from appleid.apple.com; the OAuth state,
     // nonce, signed identity token, and short lived cookie protect this callback.
     if (request.url.split("?")[0] === "/auth/apple/callback") return;
+    // Paystack cannot send a Cognify origin; the webhook's raw-body HMAC is its authentication.
+    if (request.url.split("?")[0] === "/api/paystack/webhook") return;
     if (!request.url.startsWith("/api/")) return;
     if (!isSameOrigin(request)) {
       return reply.code(403).send({ error: "Please submit this request from Cognify." });
