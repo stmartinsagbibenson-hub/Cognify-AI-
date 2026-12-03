@@ -22,6 +22,7 @@ body {
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  transition: color var(--duration-page) var(--ease-out), background-color var(--duration-page) var(--ease-out);
 }
 
 body::after {
@@ -83,9 +84,28 @@ a {
 }
 
 .glass-surface {
-  border: 1px solid var(--border);
-  background: var(--surface-strong);
-  box-shadow: var(--shadow-card);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-card-fill);
+  box-shadow: var(--glass-inset-shadow), var(--shadow-card);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(155%);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(155%);
+  transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
+}
+
+.glass-surface:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--glass-inset-shadow), var(--shadow-card);
+}
+
+:is(.nav-icon-container, .mobile-nav-icon, .stat-icon, .section-icon, .hero-icon, .settings-heading-icon, .theme-choice-icon, .admin-heading-icon, .admin-section-icon, .school-feature-icon, .flashcards-stat-icon, .note-icon) {
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :is(.overview-hero, .stat-tile, .weekly-card, .overview-detail-card, .overview-goals-card, .usage-card, .next-step-card, .quick-links-card, .practice-hero, .practice-progress-card, .practice-tip-card, .jamb-setup-hero, .jamb-pick-card, .planner-today-card, .planner-streak-card, .planner-week-card, .subjects-summary, .topic-picker, .subject-learning-card, .flashcards-stat, .flashcards-review, .flashcards-builder, .flashcards-generator, .flashcards-library, .billing-plan-card, .school-hero, .school-students-card, .school-activity-card, .admin-card):hover {
+    transform: translateY(-2px);
+  }
 }
 
 .liquid-glass {
@@ -119,30 +139,34 @@ a {
 }
 
 @supports not (backdrop-filter: blur(1px)) {
+  .glass-surface,
   .liquid-glass,
+  :is(.nav-icon-container, .mobile-nav-icon, .stat-icon, .section-icon, .hero-icon, .settings-heading-icon, .theme-choice-icon, .admin-heading-icon, .admin-section-icon, .school-feature-icon, .flashcards-stat-icon, .note-icon),
   .button-secondary,
   .icon-button,
   .topbar-profile,
   .jamb-timer.liquid-glass,
   .intro-splash-skip {
-    border-color: var(--glass-border);
+    border-color: var(--border-strong);
     background: var(--surface-strong);
-    box-shadow: var(--glass-inset-shadow), var(--glass-shadow);
+    box-shadow: var(--shadow-card);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
+  .glass-surface,
   .liquid-glass,
+  :is(.nav-icon-container, .mobile-nav-icon, .stat-icon, .section-icon, .hero-icon, .settings-heading-icon, .theme-choice-icon, .admin-heading-icon, .admin-section-icon, .school-feature-icon, .flashcards-stat-icon, .note-icon),
   .button-secondary,
   .icon-button,
   .topbar-profile,
   .jamb-timer.liquid-glass,
   .intro-splash-skip {
-    border-color: var(--glass-border);
+    border-color: var(--border-strong);
     background: var(--surface-strong);
-    box-shadow: var(--glass-inset-shadow), var(--glass-shadow);
+    box-shadow: var(--shadow-card);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

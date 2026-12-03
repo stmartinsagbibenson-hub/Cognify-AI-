@@ -32,8 +32,9 @@ Phase 14 (production verification and approved cleanup) is implemented and code-
 - The development API defaults to port 3000, matching the Vite proxy. Production reads environment variables injected by the host; it does not load the root `.env` file.
 - Local development can explicitly enable verification and password-reset link logging with `DEV_LOG_AUTH_LINKS=true`; production always disables it. The API doctor reports the configured email provider without revealing credential values.
 - API-local helper commands now cover `doctor`/`check-config`, `send-test-email`/`email:test`, `backup-db`/`db:backup`, `webhook:test`, and `smoke`; root npm scripts forward to them. These helpers use the React/Fastify API configuration and do not import old root server modules.
-- The React intro is a timed, token-driven splash; it does not request the legacy video. The original root video remains untouched.
-- The visual refresh uses the Harmattan palette and self-hosted Fraunces/DM Sans fonts. Tokenized liquid glass is applied to the login card, navigation, controls, Overview hero and stats, and JAMB timer; dense study and billing content stays on solid surfaces. Reduced-transparency and unsupported-blur fallbacks use solid surfaces.
+- The React intro is a timed, token-driven splash and does not request the legacy video; the approved root video was removed with the old browser app.
+- The current visual direction uses navy (`#071A38`), white, and electric blue (`#1677FF`) with a persisted light/dark toggle and self-hosted DM Sans. Tokenized frosted glass is shared across navigation, controls, dashboard and feature cards, modals, and the exam timer; card fill stays opaque enough for reading, with reduced-transparency and unsupported-blur fallbacks.
+- The active sidebar highlight slides between routes, and mobile navigation opens as a compact glass drawer. Framer Motion uses the operating system's reduced-motion preference. The Overview shows the existing answered-question metric, saved per-subject quiz accuracy, local JAMB mock history, and the learner's saved planner goals; no sample dashboard activity is fabricated.
 - The school Premium Plus plan setting now reads/writes the canonical key and accepts the legacy key as a fallback. School activity details and student active-day totals are returned in displayable forms.
 - The README run instructions now describe the API/web split.
 
@@ -55,12 +56,12 @@ Run `npm run typecheck`, `npm run build`, and `npm run smoke` from the root. The
 ## Verification results
 
 - `npm run typecheck` — passed for API source, the API email helper, and web.
-- `npm run build` — passed for API and web after cleanup; Vite built 2,699 modules.
+- `npm run build` — passed for API and web after cleanup; the latest web build after the visual refresh transformed 2,699 modules.
 - `npm run smoke` from `api/` — passed after cleanup in production mode. It checked development verification/password-reset link logging when mocked Resend delivery fails, production suppression even with `DEV_LOG_AUTH_LINKS=true`, password reset through the mocked email provider, startup config rejection before SQLite opens, `/healthz`, React assets and SPA routes, account login/profile/settings, overview and planner data, Tutor, practice, flashcards, Premium checkout, signed and rejected Paystack webhooks, admin unlock, school checkout, student access, forced password change, and structured school activity. Google OAuth was configured in the mock environment but OAuth sign-in itself was not exercised.
 - The API-local doctor passed with dummy process environment values and dotenv loading disabled. The API-local test-email command passed against mocked Resend; no real email was sent. The API-local backup helper passed against an isolated temporary SQLite database. No live-database backup or real provider send was performed.
 - The production smoke flows use mocked providers and fake test credentials; no live provider calls were made. The webhook signature validation and duplicate-event handling passed.
 - The current API payment adapter accepts Paystack test mode only. Live payment support is open and must not be configured or used yet.
-- Browser-based desktop/phone interaction checks for the listed screens were not completed. The HTTP smoke verifies route delivery and API behavior, but does not verify visual layout or button interactions. Docker image build was not run.
+- Browser-based desktop/phone interaction checks for the listed screens were not completed. The HTTP smoke verifies route delivery and API behavior, but does not verify visual layout or button interactions. Computer Use could not determine the active Chrome URL and stopped; the optional keep-server smoke attempt also could not reach its loopback listener in this environment. Docker image build was not run because Docker is not installed.
 - No live database/schema or files under `data/`, `backups/`, or `node_modules` were read or changed during this cleanup pass. All verification used isolated temporary databases and mocked providers.
 
 ## Plan findings audit

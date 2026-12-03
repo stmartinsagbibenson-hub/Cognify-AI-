@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, CalendarDays, ChevronDown, GraduationCap, House, Layers3, MessageCircle, Moon, Settings2, Sun, Target, LogOut, LoaderCircle, School, ShieldCheck } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronDown, GraduationCap, House, Layers3, MessageCircle, Moon, Settings2, Sun, Target, LogOut, LoaderCircle, School, ShieldCheck, Menu, X } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { AuthModal } from "../components/AuthModal";
@@ -73,6 +73,7 @@ export function StudyLayout() {
   const { mode, toggleMode } = useTheme();
   const { openTutor } = useTutor();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [signOutError, setSignOutError] = useState("");
   const visibleNavigation = [
     ...navigation,
@@ -103,12 +104,15 @@ export function StudyLayout() {
             <nav className="primary-nav" aria-label="Main navigation">
               {visibleNavigation.map(({ to, label, icon: Icon }) => (
                 <NavLink end={to === "/"} key={to} to={to} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
-                  <Icon size={18} strokeWidth={1.8} /><span>{label}</span>{label === "JAMB exams" && <span className="nav-new">JAMB</span>}
+                  {({ isActive }) => <>
+                    {isActive && <motion.span className="nav-link-highlight" layoutId="desktop-nav-highlight" transition={{ type: "spring", stiffness: 460, damping: 36 }} aria-hidden="true" />}
+                    <span className="nav-icon-container"><Icon size={18} strokeWidth={1.8} /></span><span>{label}</span>{label === "JAMB exams" && <span className="nav-new">JAMB</span>}
+                  </>}
                 </NavLink>
               ))}
             </nav>
             <button type="button" className="nav-link tutor-launch-nav" onClick={() => openTutor()}>
-              <MessageCircle size={18} strokeWidth={1.8} /><span>AI tutor</span>
+              <span className="nav-icon-container"><MessageCircle size={18} strokeWidth={1.8} /></span><span>AI tutor</span>
             </button>
             <div className="sidebar-bottom">
               <div className="sidebar-note"><span className="note-icon"><Target size={16} /></span><p>Pick the subject you want to work on today.</p></div>
@@ -131,15 +135,27 @@ export function StudyLayout() {
             <div className="study-page-content"><CurrentPage /></div>
           </main>
 
-          <nav className="mobile-nav glass-surface liquid-glass" aria-label="Mobile navigation">
-            {visibleNavigation.map(({ to, label, icon: Icon }) => (
-              <NavLink end={to === "/"} key={to} to={to} className={({ isActive }) => `mobile-nav-link${isActive ? " active" : ""}`}>
-                <Icon size={18} strokeWidth={1.8} /><span>{label === "JAMB exams" ? "JAMB" : label.replace("My ", "")}</span>
-              </NavLink>
-            ))}
-            <button type="button" className="mobile-nav-link tutor-launch-mobile" onClick={() => openTutor()}>
-              <MessageCircle size={18} strokeWidth={1.8} /><span>AI tutor</span>
+          <nav className={`mobile-nav glass-surface liquid-glass${mobileNavOpen ? " is-open" : ""}`} aria-label="Mobile navigation">
+            <button type="button" className="mobile-nav-toggle" aria-expanded={mobileNavOpen} aria-controls="mobile-navigation-panel" onClick={() => setMobileNavOpen((open) => !open)}>
+              <span className="mobile-nav-toggle-icon">{mobileNavOpen ? <X size={18} /> : <Menu size={18} />}</span>
+              <span>{mobileNavOpen ? "Close menu" : "Browse your study space"}</span>
+              <ChevronDown className="mobile-nav-chevron" size={17} />
             </button>
+            <AnimatePresence initial={false}>
+              {mobileNavOpen && <motion.div id="mobile-navigation-panel" className="mobile-nav-drawer" initial={{ opacity: 0, y: 12, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.99 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}>
+                {visibleNavigation.map(({ to, label, icon: Icon }) => (
+                  <NavLink end={to === "/"} key={to} to={to} onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `mobile-nav-link${isActive ? " active" : ""}`}>
+                    {({ isActive }) => <>
+                      {isActive && <motion.span className="mobile-nav-link-highlight" layoutId="mobile-nav-highlight" transition={{ type: "spring", stiffness: 460, damping: 36 }} aria-hidden="true" />}
+                      <span className="mobile-nav-icon"><Icon size={18} strokeWidth={1.8} /></span><span>{label}</span>
+                    </>}
+                  </NavLink>
+                ))}
+                <button type="button" className="mobile-nav-link tutor-launch-mobile" onClick={() => { setMobileNavOpen(false); openTutor(); }}>
+                  <span className="mobile-nav-icon"><MessageCircle size={18} strokeWidth={1.8} /></span><span>AI tutor</span>
+                </button>
+              </motion.div>}
+            </AnimatePresence>
           </nav>
           <AnimatePresence>{profile.mustChangePassword && <ForcePasswordModal />}</AnimatePresence>
           <TutorDrawer />

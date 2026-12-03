@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "./AuthContext";
 
-export type ThemeMode = "light" | "dark" | "custom";
-export type AccentPalette = "teal" | "coral" | "amber";
+export type ThemeMode = "light" | "dark";
+export type AccentPalette = "blue";
 
 interface ThemeContextValue {
   mode: ThemeMode;
@@ -21,11 +21,11 @@ function readPreference(key: string): { mode: ThemeMode; accent: AccentPalette }
   try {
     const parsed = JSON.parse(localStorage.getItem(key) || "null") as Partial<{ mode: ThemeMode; accent: AccentPalette }> | null;
     return {
-      mode: parsed?.mode === "dark" || parsed?.mode === "custom" ? parsed.mode : "light",
-      accent: parsed?.accent === "coral" || parsed?.accent === "amber" ? parsed.accent : "teal",
+      mode: parsed?.mode === "dark" ? "dark" : "light",
+      accent: "blue",
     };
   } catch {
-    return { mode: "light", accent: "teal" };
+    return { mode: "light", accent: "blue" };
   }
 }
 

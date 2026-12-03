@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import { AlertTriangle, ArrowLeft, ArrowRight, BookOpen, BookOpenCheck, Check, ChevronLeft, ChevronRight, CircleHelp, Flag, GraduationCap, Lightbulb, LoaderCircle, RotateCcw, Send, Timer, Trophy } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { readExamHistory, saveExamHistory, type ExamHistoryEntry, type ExamMode } from "../data/examHistory";
 import { getExamQuestions, type JambQuestion } from "../data/jambQuestions";
 import "./JambExams.css";
 
@@ -20,7 +21,6 @@ const modes = {
   full: { label: "Full mock", detail: "180 questions · 2 hours", english: 60, other: 40, minutes: 120 },
   quick: { label: "Quick practice", detail: "40 questions · 30 minutes", english: 10, other: 10, minutes: 30 },
 };
-type ExamMode = keyof typeof modes;
 type ExamView = "setup" | "exam" | "result" | "review";
 
 interface ExamSubject { name: string; questions: JambQuestion[] }
@@ -35,25 +35,6 @@ interface ActiveExam {
 }
 interface SubjectResult { name: string; total: number; answered: number; correct: number; score: number }
 interface ExamResult { mode: ExamMode; score: number; at: number; per: SubjectResult[]; correctTotal: number; answeredTotal: number }
-interface ExamHistoryEntry { at: number; mode: ExamMode; score: number; subjects: string[] }
-
-function historyKey(userId: string): string {
-  return "cognify-jamb-history:" + userId;
-}
-
-function readHistory(userId: string): ExamHistoryEntry[] {
-  try {
-    const value: unknown = JSON.parse(window.localStorage.getItem(historyKey(userId)) || "[]");
-    if (!Array.isArray(value)) return [];
-    return value.filter((entry): entry is ExamHistoryEntry => Boolean(entry)
-      && typeof entry === "object"
-      && Number.isFinite((entry as ExamHistoryEntry).at)
-      && ((entry as ExamHistoryEntry).mode === "full" || (entry as ExamHistoryEntry).mode === "quick")
-      && Number.isInteger((entry as ExamHistoryEntry).score)
-      && Array.isArray((entry as ExamHistoryEntry).subjects)).slice(0, 10);
-  } catch { return []; }
-}
-
 function formatTime(milliseconds: number): string {
   const total = Math.max(0, Math.ceil(milliseconds / 1000));
   const hours = Math.floor(total / 3600);
@@ -125,7 +106,7 @@ export function JambExams() {
   const submitRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
-    if (profile) setHistory(readHistory(profile.id));
+    if (profile) setHistory(readExamHistory(profile.id));
     else setHistory([]);
   }, [profile?.id]);
 
@@ -137,9 +118,7 @@ export function JambExams() {
     setView("result");
     if (profile) {
       const entry: ExamHistoryEntry = { at: finished.at, mode: finished.mode, score: finished.score, subjects: finished.per.map((section) => section.name) };
-      const nextHistory = [entry, ...readHistory(profile.id)].slice(0, 10);
-      try { window.localStorage.setItem(historyKey(profile.id), JSON.stringify(nextHistory)); } catch { /* History is optional when storage is disabled. */ }
-      setHistory(nextHistory);
+      setHistory(saveExamHistory(profile.id, entry));
     }
   }, [exam, profile, view]);
 

@@ -267,7 +267,7 @@
 
 .theme-choice-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
 }
 
@@ -332,57 +332,28 @@
   color: var(--primary-contrast);
 }
 
-.accent-picker-heading {
-  margin-top: 23px;
-}
-
-.accent-choice-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
-}
-
-.accent-choice {
+.brand-accent-note {
   display: flex;
-  min-height: 58px;
   align-items: center;
-  gap: 9px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
+  gap: 11px;
+  margin-top: 22px;
+  padding: 12px 13px;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  background: var(--surface-input);
-  color: var(--text-secondary);
-  text-align: left;
-  cursor: pointer;
-}
-
-.accent-choice.selected {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
   background: var(--accent-soft);
-  color: var(--text-primary);
+  color: var(--text-secondary);
 }
 
-.accent-swatch {
-  width: 26px;
-  height: 26px;
+.brand-accent-note > span {
+  width: 14px;
+  height: 14px;
   flex: 0 0 auto;
-  border: 3px solid var(--surface-strong);
   border-radius: var(--radius-full);
-  background: var(--palette-teal);
-  box-shadow: 0 0 0 1px var(--border-strong);
+  background: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent), 0 0 14px color-mix(in srgb, var(--accent) 42%, transparent);
 }
 
-.accent-coral .accent-swatch { background: var(--palette-coral); }
-.accent-amber .accent-swatch { background: var(--palette-amber); }
-
-.accent-choice > span:nth-child(2) {
-  display: grid;
-  gap: 2px;
-}
-
-.accent-choice strong { font-size: 0.68rem; }
-.accent-choice small { color: var(--text-muted); font-size: 0.57rem; }
-.accent-choice > svg { margin-left: auto; color: var(--accent-strong); }
+.brand-accent-note p { margin: 0; font-size: 0.72rem; line-height: 1.5; }
 
 .appearance-footnote {
   display: flex;
@@ -411,8 +382,7 @@
   .subject-option { min-height: 30px; padding: 0 8px; font-size: 0.59rem; }
   .settings-save-row { align-items: stretch; flex-direction: column; }
   .settings-save-button { align-self: flex-end; }
-  .theme-choice-grid,
-  .accent-choice-grid { grid-template-columns: minmax(0,1fr); }
+  .theme-choice-grid { grid-template-columns: minmax(0,1fr); }
   .theme-choice { min-height: auto; grid-template-columns: 36px 1fr; align-items: center; column-gap: 9px; padding: 9px; }
   .theme-choice-icon { grid-row: span 2; margin: 0; }
   .theme-choice strong { align-self: end; }

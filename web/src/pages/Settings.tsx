@@ -2,27 +2,20 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, CheckCircle2, Moon, Palette, Save, Settings2, Sun, UserRound, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../context/AuthContext";
-import { useTheme, type AccentPalette, type ThemeMode } from "../context/ThemeContext";
+import { useTheme, type ThemeMode } from "../context/ThemeContext";
 import { subjectGroups } from "../data/subjects";
 import "./Settings.css";
 
 type SettingsTab = "preferences" | "appearance";
 
 const themes: Array<{ value: ThemeMode; label: string; detail: string; icon: typeof Sun }> = [
-  { value: "light", label: "Light", detail: "Warm cream surfaces", icon: Sun },
-  { value: "dark", label: "Dark", detail: "Deep, quiet contrast", icon: Moon },
-  { value: "custom", label: "Custom", detail: "Cream canvas with your chosen accent", icon: Palette },
-];
-
-const accents: Array<{ value: AccentPalette; label: string; detail: string }> = [
-  { value: "teal", label: "Forest", detail: "JAMB green" },
-  { value: "coral", label: "Coral", detail: "Warm coral" },
-  { value: "amber", label: "Gold", detail: "Study highlights" },
+  { value: "light", label: "Light", detail: "Frosted white and soft blue", icon: Sun },
+  { value: "dark", label: "Dark", detail: "Quiet navy glass", icon: Moon },
 ];
 
 export function Settings() {
   const { profile, updateProfile } = useAuth();
-  const { mode, accent, setMode, setAccent } = useTheme();
+  const { mode, setMode } = useTheme();
   const [tab, setTab] = useState<SettingsTab>("preferences");
   const [name, setName] = useState(profile?.name || "");
   const [level, setLevel] = useState(profile?.level || "simple");
@@ -100,15 +93,12 @@ export function Settings() {
           ) : (
             <motion.section key="appearance" className="settings-panel glass-surface" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.18 }}>
               <div className="settings-panel-heading"><div><p className="eyebrow">Your atmosphere</p><h2>Appearance</h2></div><span className="settings-live-tag"><span />Live preview</span></div>
-              <p className="settings-panel-copy">Choose a light, dark, or custom canvas. Your accent colour is saved with your account.</p>
+              <p className="settings-panel-copy">Choose the light or dark study space that feels comfortable. Your choice is saved for this account.</p>
               <div className="theme-choice-grid" role="radiogroup" aria-label="Color theme">
                 {themes.map(({ value, label, detail, icon: Icon }) => <button type="button" role="radio" aria-checked={mode === value} className={`theme-choice ${mode === value ? "selected" : ""}`} key={value} onClick={() => setMode(value)}><span className="theme-choice-icon"><Icon size={19} /></span><strong>{label}</strong><span>{detail}</span>{mode === value && <span className="theme-choice-check"><Check size={13} /></span>}</button>)}
               </div>
-              <div className="accent-picker-heading"><div><p className="eyebrow">Accent palette</p><h3>Pick your highlight</h3></div></div>
-              <div className="accent-choice-grid" role="radiogroup" aria-label="Accent palette">
-                {accents.map(({ value, label, detail }) => <button type="button" role="radio" aria-checked={accent === value} className={`accent-choice accent-${value}${accent === value ? " selected" : ""}`} key={value} onClick={() => setAccent(value)}><span className="accent-swatch" /><span><strong>{label}</strong><small>{detail}</small></span>{accent === value && <Check size={16} />}</button>)}
-              </div>
-              <p className="appearance-footnote"><CheckCircle2 size={15} />Your appearance is saved automatically on this device for your account.</p>
+              <div className="brand-accent-note"><span aria-hidden="true" /><p>Electric blue highlights stay consistent across both themes.</p></div>
+              <p className="appearance-footnote"><CheckCircle2 size={15} />Your appearance is saved automatically for your account.</p>
             </motion.section>
           )}
         </AnimatePresence>

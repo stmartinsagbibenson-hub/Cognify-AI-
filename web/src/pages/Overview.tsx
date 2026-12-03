@@ -1,10 +1,12 @@
 import { motion } from "framer-motion";
-import { ArrowRight, BookOpen, CalendarCheck2, ChartNoAxesColumnIncreasing, Clock3, Flame, GraduationCap, MessageCircle, RefreshCw, Target, Trophy } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarCheck2, ChartNoAxesColumnIncreasing, ClipboardCheck, Flame, GraduationCap, History, MessageCircle, RefreshCw, Target, Trophy } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useTutor } from "../context/TutorContext";
+import { readExamHistory, type ExamHistoryEntry } from "../data/examHistory";
+import type { StudyWorkspace } from "../hooks/useStudyWorkspace";
 import "./Overview.css";
 
 interface DayMinutes { date: string; label: string; minutes: number }
@@ -78,7 +80,10 @@ export function Overview() {
   const { profile } = useAuth();
   const { openTutor } = useTutor();
   const [data, setData] = useState<OverviewResponse | null>(null);
+  const [studyWorkspace, setStudyWorkspace] = useState<StudyWorkspace | null>(null);
+  const [examHistory, setExamHistory] = useState<ExamHistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [studyLoading, setStudyLoading] = useState(true);
   const [error, setError] = useState("");
   const [weekChoice, setWeekChoice] = useState<WeekChoice>("thisWeek");
 
@@ -92,9 +97,32 @@ export function Overview() {
 
   useEffect(() => { void load(); }, []);
 
+  useEffect(() => {
+    if (!profile) return;
+    let active = true;
+    setStudyLoading(true);
+    setStudyWorkspace(null);
+    apiRequest<StudyWorkspace>("/api/study/workspace").then((workspace) => {
+      if (active) setStudyWorkspace(workspace);
+    }).catch(() => {
+      if (active) setStudyWorkspace(null);
+    }).finally(() => {
+      if (active) setStudyLoading(false);
+    });
+    return () => { active = false; };
+  }, [profile?.id]);
+
+  useEffect(() => {
+    setExamHistory(profile ? readExamHistory(profile.id) : []);
+  }, [profile?.id]);
+
   const days = data?.weeks[weekChoice] || [];
   const weekMinutes = days.reduce((sum, day) => sum + day.minutes, 0);
   const maxMinutes = Math.max(0, ...days.map((day) => day.minutes));
+  const subjectPerformance = useMemo(() => Object.entries(studyWorkspace?.progress.quiz.bySubject || {})
+    .filter(([, result]) => result.answered > 0)
+    .sort((a, b) => b[1].answered - a[1].answered)
+    .slice(0, 4), [studyWorkspace]);
   const dateLabel = useMemo(() => new Intl.DateTimeFormat("en-NG", { weekday: "long", month: "long", day: "numeric" }).format(new Date()), []);
 
   return (
@@ -123,9 +151,9 @@ export function Overview() {
           </section>
 
           <section className="stats-grid" aria-label="Learning progress">
-            <article className="stat-tile glass-surface liquid-glass"><div className="stat-tile-top"><span className="stat-icon teal-icon"><Clock3 size={17} /></span><span className="stat-caption">This week</span></div><strong>{loading || !data ? "—" : formatDuration(data.stats.minutesThisWeek)}</strong><p>Focused study time</p></article>
-            <article className="stat-tile glass-surface liquid-glass"><div className="stat-tile-top"><span className="stat-icon warm-icon"><Target size={17} /></span><span className="stat-caption">Practice</span></div><strong>{loading || !data ? "—" : data.stats.quizAccuracy === null ? "—" : `${data.stats.quizAccuracy}%`}</strong><p>{data?.stats.quizAnswered ? `${data.stats.quizCorrect} correct of ${data.stats.quizAnswered} answered` : "Your quiz score will show here"}</p></article>
-            <article className="stat-tile glass-surface liquid-glass"><div className="stat-tile-top"><span className="stat-icon amber-icon"><Flame size={17} /></span><span className="stat-caption">Current rhythm</span></div><strong>{loading || !data ? "—" : `${data.stats.currentStreak} ${data.stats.currentStreak === 1 ? "day" : "days"}`}</strong><p>{data?.stats.currentStreak ? "Keep your learning habit going" : "Check in today to start a streak"}</p></article>
+            <article className="stat-tile glass-surface liquid-glass"><div className="stat-tile-top"><span className="stat-icon"><ClipboardCheck size={17} /></span><span className="stat-caption">Your practice</span></div><strong>{loading || !data ? "—" : data.stats.quizAnswered}</strong><p>Questions answered so far</p></article>
+            <article className="stat-tile glass-surface liquid-glass"><div className="stat-tile-top"><span className="stat-icon"><Target size={17} /></span><span className="stat-caption">Practice</span></div><strong>{loading || !data ? "—" : data.stats.quizAccuracy === null ? "—" : `${data.stats.quizAccuracy}%`}</strong><p>{data?.stats.quizAnswered ? `${data.stats.quizCorrect} correct of ${data.stats.quizAnswered} answered` : "Your quiz score will show here"}</p></article>
+            <article className="stat-tile glass-surface liquid-glass"><div className="stat-tile-top"><span className="stat-icon"><Flame size={17} /></span><span className="stat-caption">Current rhythm</span></div><strong>{loading || !data ? "—" : `${data.stats.currentStreak} ${data.stats.currentStreak === 1 ? "day" : "days"}`}</strong><p>{data?.stats.currentStreak ? "Keep your learning habit going" : "Check in today to start a streak"}</p></article>
           </section>
 
           <section className="weekly-card glass-surface">
@@ -143,10 +171,46 @@ export function Overview() {
               </>
             )}
           </section>
+
+          <div className="overview-details-grid">
+            <section className="overview-detail-card glass-surface" aria-labelledby="subject-performance-title">
+              <div className="weekly-heading"><div><span className="section-icon"><Target size={17} /></span><div><p className="eyebrow">Practice record</p><h2 id="subject-performance-title">Subject performance</h2></div></div><NavLink to="/practice" className="overview-card-link">Practice <ArrowRight size={14} /></NavLink></div>
+              {studyLoading ? <p className="overview-empty-note">Loading your subject scores…</p> : subjectPerformance.length ? (
+                <div className="subject-performance-list">
+                  {subjectPerformance.map(([subject, result]) => {
+                    const accuracy = Math.round((result.correct / result.answered) * 100);
+                    return <div className="subject-performance-row" key={subject}>
+                      <div className="subject-performance-heading"><strong>{subject}</strong><span>{accuracy}% · {result.answered} answered</span></div>
+                      <div className="subject-performance-track" role="progressbar" aria-label={`${subject} accuracy`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={accuracy}><span style={{ width: `${accuracy}%` }} /></div>
+                    </div>;
+                  })}
+                </div>
+              ) : <p className="overview-empty-note">Subject scores will appear after you answer practice questions by subject.</p>}
+            </section>
+
+            <section className="overview-detail-card glass-surface" aria-labelledby="recent-exams-title">
+              <div className="weekly-heading"><div><span className="section-icon"><History size={17} /></span><div><p className="eyebrow">Saved on this device</p><h2 id="recent-exams-title">Recent mock exams</h2></div></div><NavLink to="/exams" className="overview-card-link">Open JAMB <ArrowRight size={14} /></NavLink></div>
+              {examHistory.length ? <div className="overview-exam-list">
+                {examHistory.slice(0, 3).map((entry) => <article className="overview-exam-row" key={`${entry.at}-${entry.mode}`}>
+                  <span className="overview-exam-icon"><GraduationCap size={16} /></span>
+                  <span className="overview-exam-copy"><strong>{entry.mode === "full" ? "Full mock" : "Quick practice"}</strong><small>{new Intl.DateTimeFormat("en-NG", { dateStyle: "medium" }).format(new Date(entry.at))}{entry.subjects.length ? ` · ${entry.subjects.slice(0, 3).join(", ")}` : ""}</small></span>
+                  <strong className="overview-exam-score">{entry.score}<small>/400</small></strong>
+                </article>)}
+              </div> : <div className="overview-empty-state"><p>No mock exam attempts saved on this device yet.</p><NavLink to="/exams">Start a JAMB mock <ArrowRight size={14} /></NavLink></div>}
+            </section>
+          </div>
         </div>
 
         <aside className="overview-side-column">
           <UsageCard />
+          <section className="overview-goals-card glass-surface" aria-labelledby="overview-goals-title">
+            <div className="section-card-heading"><span className="section-icon"><CalendarCheck2 size={17} /></span><span className="eyebrow">From your planner</span></div>
+            <h2 id="overview-goals-title">Your study goals</h2>
+            {studyLoading ? <p className="overview-goals-empty">Loading your goals…</p> : studyWorkspace?.customTasks.length ? (
+              <ul className="overview-goal-list">{studyWorkspace.customTasks.slice(0, 3).map((task) => <li className={task.done ? "is-done" : ""} key={task.id}><span aria-hidden="true" />{task.title}</li>)}</ul>
+            ) : <p className="overview-goals-empty">Add a personal goal to keep today’s revision focused.</p>}
+            <NavLink to="/planner" className="usage-link">Open your planner <ArrowRight size={15} /></NavLink>
+          </section>
           <section className="next-step-card glass-surface"><div className="section-card-heading"><span className="section-icon warm-section-icon"><CalendarCheck2 size={17} /></span><span className="eyebrow">A good time to revise</span></div><h2>Make a little room for revision today.</h2><p>Choose one topic to revisit, then call it a win for today.</p><NavLink to="/planner" className="next-step-link">Open your planner <ArrowRight size={15} /></NavLink></section>
           <section className="quick-links-card glass-surface"><div className="section-card-heading"><span className="section-icon"><Trophy size={17} /></span><span className="eyebrow">Jump back in</span></div><NavLink to="/practice"><span><Target size={16} />Practice a few questions</span><ArrowRight size={15} /></NavLink><NavLink to="/exams"><span><BookOpen size={16} />Prepare for JAMB</span><ArrowRight size={15} /></NavLink></section>
         </aside>
