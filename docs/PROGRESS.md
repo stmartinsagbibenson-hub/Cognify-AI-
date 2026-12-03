@@ -31,7 +31,7 @@ Phase 14 (production verification and cleanup) is implemented and code-verified.
 - Docker builds both bundles and runs the Fastify API with the existing port and environment variable names. The default database path remains `/app/data/cognify.sqlite` in the container.
 - The development API defaults to port 3000, matching the Vite proxy. Production reads environment variables injected by the host; it does not load the root `.env` file.
 - Local development can log email verification links when no email provider is configured; the option is limited to development mode.
-- The React intro video and favicon are included in `web/public`; the legacy root copies remain untouched.
+- The React intro is a timed, token-driven splash; it does not request the legacy video. The original root video remains untouched.
 - The school Premium Plus plan setting now reads/writes the canonical key and accepts the legacy key as a fallback. School activity details and student active-day totals are returned in displayable forms.
 - The README run instructions now describe the API/web split.
 
@@ -54,7 +54,7 @@ Run `npm run typecheck`, `npm run build`, and `npm run smoke` from the root. The
 
 - `npm run typecheck` — passed for API and web.
 - `npm run build` — passed for API and web; Vite built 2,696 modules.
-- `npm run smoke` — passed in production mode. It checked startup config rejection before SQLite opens, `/healthz`, React assets including the intro video and favicon, SPA routes and API 404 behavior, account login/profile/settings, overview and planner data, Tutor, practice, flashcards, Premium checkout, signed and rejected Paystack webhooks, admin unlock, school checkout, student access, forced password change, and structured school activity. Google OAuth was configured in the mock environment but OAuth sign-in itself was not exercised.
+- `npm run smoke` — passed in production mode. It checked startup config rejection before SQLite opens, `/healthz`, React assets and favicon, SPA routes and API 404 behavior, account login/profile/settings, overview and planner data, Tutor, practice, flashcards, Premium checkout, signed and rejected Paystack webhooks, admin unlock, school checkout, student access, forced password change, and structured school activity. Google OAuth was configured in the mock environment but OAuth sign-in itself was not exercised.
 - The smoke suite uses mocked providers and fake test credentials. No live provider calls or real secrets were used. The webhook signature validation and duplicate-event handling passed.
 - The current API payment adapter accepts Paystack test mode only. Live payment support is open and must not be configured or used yet.
 - Browser based interaction checks for the listed screens were not completed: the desktop computer-use tool stopped because it could not establish the active browser URL with enough confidence. The HTTP smoke verifies route delivery and API behavior, but does not verify visual layout or button interactions. Docker image build was not run.
@@ -83,7 +83,7 @@ Run `npm run typecheck`, `npm run build`, and `npm run smoke` from the root. The
 No deletion has been made. These are cleanup candidates after approval:
 
 - Known unused or backup candidates from the migration plan: `billing-original.css`, `school-dashboard.css`, `server.backup.mjs`, `scripts/smoke-test.backup.mjs`, `scripts/smoke-test.mjs.backup-20261129-231814`, and the old `backups/` snapshot directory. The directory contents were not enumerated.
-- The old browser app is no longer part of the React production runtime: `index.html`, `app.js`, `pages.js`, `styles.css`, `markdown.css`, `pages.css`, `intro.css`, `intro.js`, `billing.html`, `billing.js`, `billing.css`, `favicon.svg`, and `cognify-intro.mp4`. The legacy root server still serves these files if invoked manually, so retire this set together with that legacy entry point if they are approved for removal. The icon and video already have copies in `web/public`.
+- The old browser app is no longer part of the React production runtime: `index.html`, `app.js`, `pages.js`, `styles.css`, `markdown.css`, `pages.css`, `intro.css`, `intro.js`, `billing.html`, `billing.js`, `billing.css`, `favicon.svg`, and `cognify-intro.mp4`. The legacy root server still serves these files if invoked manually, so retire this set together with that legacy entry point if they are approved for removal. The root video remains untouched; a previously tracked public copy remains unused until cleanup is approved.
 - `server.mjs`, `config.mjs`, `env.mjs`, `database.mjs`, `auth-extras.mjs`, `email-provider.mjs`, `payment-provider.mjs`, and `check-config.mjs` form the legacy server/helper dependency set. Root `doctor`, `email:test`, `db:backup`, and `webhook:test` still depend on some of these modules. They are not safe to remove independently; first migrate those helper scripts or explicitly retire them as a group.
 - `INSTALL.txt` is a legacy install note referring to the old server and should be reviewed with the legacy server group.
 

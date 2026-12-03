@@ -203,18 +203,16 @@ async function run() {
     fetch(origin + stylesheet),
     fetch(origin + "/favicon.svg"),
   ]);
-  const introResponse = await fetch(origin + "/cognify-intro.mp4");
   assert(scriptResponse.status === 200 && scriptResponse.headers.get("content-type")?.includes("javascript"), "Fastify did not serve the built JavaScript asset.");
   assert(styleResponse.status === 200 && styleResponse.headers.get("content-type")?.includes("text/css"), "Fastify did not serve the built stylesheet.");
   assert(faviconResponse.status === 200 && faviconResponse.headers.get("content-type")?.includes("image/svg+xml"), "Fastify did not serve the app favicon.");
-  assert(introResponse.status === 200 && introResponse.headers.get("content-type")?.includes("video/mp4"), "Fastify did not serve the intro video asset.");
   for (const route of ["/", "/settings", "/practice", "/exams", "/flashcards", "/planner", "/subjects", "/pricing", "/subscription", "/payment/success", "/school", "/admin"]) {
     const response = await fetch(origin + route, { headers: { Accept: "text/html" } });
     assert(response.status === 200 && (await response.text()).includes("Cognify — Learning Space"), "SPA fallback failed for " + route + ".");
   }
   const missingApi = await fetch(origin + "/api/does-not-exist", { headers: { Accept: "text/html" } });
   assert(missingApi.status === 404 && (await missingApi.text()).includes("Not found"), "Unknown API requests were incorrectly sent to the SPA.");
-  console.log("PASS web/dist assets, favicon, intro video, SPA route fallback, and API 404 behavior.");
+  console.log("PASS web/dist assets, favicon, SPA route fallback, and API 404 behavior.");
 
   const providers = await call(origin, "/api/auth/providers");
   const emptySession = await call(origin, "/api/auth/session");
