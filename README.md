@@ -58,12 +58,12 @@ Students can request a password reset from the sign-in window. Reset links are s
 
 Cognify uses Paystack for hosted checkout so the app never receives or stores raw card numbers. Paystack supports cards across its markets; Nigerian Verve cards and bank direct debit are available where enabled for the merchant and customer. Subscription renewals use recurring card or eligible Nigerian bank-debit authorization. Availability depends on your Paystack account and enabled payment channels. See Paystack’s [subscription guide](https://paystack.com/docs/payments/subscriptions/) and [payment channels](https://paystack.com/docs/payments/payment-channels/).
 
-1. **Use Paystack Test Mode.** The current React/Fastify payment adapter only accepts test-mode credentials; live collections are not enabled in this rebuild.
-2. **Use test credentials only for this rebuild.** The React/Fastify payment adapter currently accepts Paystack test-mode credentials only. Keep `PAYSTACK_MODE=test` and an `sk_test_...` key in the server environment; never put a secret key in browser code or share it. Production-mode verification uses mocked providers and does not contact Paystack.
-3. **Verify the test webhook path.** Paystack signs each webhook with its secret key, and Cognify verifies the signature against the original request body before processing it. The smoke suite checks valid, invalid, and duplicate signatures with isolated test data. Localhost cannot receive provider webhooks; use a secure public tunnel only for an explicit Paystack test-mode check.
-4. **Keep live payments disabled.** Do not configure a live key or run a real checkout. Keep launch pending until live-mode support is implemented and separately verified.
+1. **Configure the intended mode.** Local development can use `PAYSTACK_MODE=test` with an `sk_test_...` key. Production rejects test mode and requires `PAYSTACK_MODE=live`, a matching `sk_live_...` secret, and a live webhook signing secret beginning with `whsec_`.
+2. **Keep secrets server-side.** Cognify initializes hosted checkout from the API and redirects the browser to Paystack; it does not require a public key in frontend configuration.
+3. **Set up the live webhook.** In Paystack Dashboard > Developers > API configuration, create a live webhook signing secret and set the webhook URL to `https://cognify-ai-r1xs.onrender.com/api/paystack/webhook`. Cognify validates the timestamped signature on the raw body and verifies successful transactions with Paystack before granting access.
+4. **Verify real production credentials before launch.** The local smoke suite uses mocked provider responses and mock-only credentials; it proves no real transaction. Deploy the live settings, confirm the Paystack dashboard accepts them, and complete an owner-controlled payment before announcing live billing.
 
-The current API provider adapter is in `api/src/services/payment.ts`; entitlements, usage accounting, payment history, and subscriptions remain provider-independent SQLite records. Phase 14 verification uses provider mocks or Paystack test mode only.
+The API provider adapter is in `api/src/services/payment.ts`; entitlements, usage accounting, payment history, and subscriptions remain provider-independent SQLite records. The production payment path is implemented, but live billing remains unverified until the owner configures and checks the real Paystack credentials and webhook.
 
 ## Admin access
 

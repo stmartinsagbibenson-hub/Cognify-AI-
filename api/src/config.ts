@@ -81,7 +81,7 @@ function validateStartupConfig(): void {
       || !process.env.RESEND_API_KEY?.trim() || !validSender(process.env.EMAIL_FROM)) {
       issues.push("Configure EMAIL_PROVIDER=resend, RESEND_API_KEY, and EMAIL_FROM on your verified sending domain.");
     }
-    if (!validEmail(process.env.ADMIN_EMAIL) || (process.env.ADMIN_ACCESS_KEY || "").length < 32) {
+    if (!validEmail(process.env.ADMIN_EMAIL?.trim()) || (process.env.ADMIN_ACCESS_KEY || "").length < 32) {
       issues.push("Set a valid ADMIN_EMAIL and an ADMIN_ACCESS_KEY of at least 32 characters.");
     }
     if (!process.env.GOOGLE_CLIENT_ID?.trim() || !process.env.GOOGLE_CLIENT_SECRET?.trim()) {

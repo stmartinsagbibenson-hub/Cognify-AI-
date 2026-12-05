@@ -102,9 +102,11 @@ globalThis.fetch = async (input, options = {}) => {
       const paidAt = new Date().toISOString();
       const capture = await readCapture();
       const schoolPayment = reference.startsWith("cognify_plus_");
-      const amount = schoolPayment ? 7_500_000 : 320_000;
+      const expectedAmount = schoolPayment ? 7_500_000 : 320_000;
+      const amount = capture.amountMismatchReferences?.includes(reference) ? expectedAmount + 1 : expectedAmount;
       return jsonResponse({ status: true, data: {
-        status: "success", reference, amount, currency: "NGN", id: schoolPayment ? "txn_school_smoke" : "txn_smoke_test",
+        status: capture.failedReferences?.includes(reference) ? "failed" : "success",
+        reference, amount, currency: "NGN", id: schoolPayment ? "txn_school_smoke" : "txn_smoke_test",
         paid_at: paidAt, channel: "card", customer: { email: capture.initialized?.email || "smoke-admin@example.com", customer_code: "CUS_SMOKE_TEST" },
         subscription: { subscription_code: schoolPayment ? "SUB_SCHOOL_SMOKE" : "SUB_SMOKE_TEST", status: "active", amount, created_at: paidAt,
           next_payment_date: new Date(Date.now() + (schoolPayment ? 365 : 30) * 86_400_000).toISOString(), email_token: "mock-email-token" },

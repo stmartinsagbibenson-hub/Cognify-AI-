@@ -164,7 +164,7 @@ export function Admin() {
             <label>Premium price per month (NGN)<input type="number" min="50" max="10000000" step="1" value={premiumPrice} onChange={(event) => setPremiumPrice(event.target.value)} required /></label>
             <button className="button-primary admin-submit" type="submit" disabled={saving}>{saving ? <LoaderCircle size={16} className="loading-spinner" /> : <Check size={16} />}{saving ? "Saving" : "Save settings"}</button>
           </div>
-          <p className="admin-note">Changing Premium pricing affects future checkouts. Existing subscriptions keep their original price. Paystack test mode {overview.settings.paymentConfigured ? "is configured" : "is not configured"}.</p>
+          <p className="admin-note">Changing Premium pricing affects future checkouts. Existing subscriptions keep their original price. Paystack {overview.settings.paymentConfigured ? "is configured for this environment" : "is not configured for this environment"}.</p>
         </form>
 
         <section className="admin-card glass-surface">

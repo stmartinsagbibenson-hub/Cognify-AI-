@@ -54,7 +54,7 @@ export function Pricing() {
       {error && <p className="billing-message is-error" role="alert">{error}</p>}
       {loading ? <div className="billing-loading"><LoaderCircle className="loading-spinner" size={20} />Loading plan details</div> : pricing && (
         <>
-          {!pricing.paymentConfigured && <div className="billing-notice"><ShieldCheck size={17} /><span>Paystack checkout is currently unavailable. The app will only open checkout when the server is configured for test mode.</span></div>}
+          {!pricing.paymentConfigured && <div className="billing-notice"><ShieldCheck size={17} /><span>Paystack checkout is currently unavailable. The server must be configured with credentials for this environment before checkout can open.</span></div>}
           <div className="billing-plan-grid">
             <motion.article className="billing-plan-card glass-surface" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
               <div className="billing-plan-top"><span className="billing-plan-icon"><CreditCard size={18} /></span><span className="billing-status-pill">{!isPremium && !isSchool ? "Your current plan" : "Starter"}</span></div>

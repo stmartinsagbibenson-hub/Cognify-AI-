@@ -43,6 +43,8 @@ db.exec(`
     level TEXT NOT NULL DEFAULT 'simple',
     account_type TEXT NOT NULL DEFAULT 'individual'
       CHECK (account_type IN ('individual','school_admin','school_student')),
+    account_category TEXT NOT NULL DEFAULT 'individual'
+      CHECK (account_category IN ('individual','business','school')),
     salt TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     created_at TEXT NOT NULL,
@@ -138,6 +140,21 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS organization_profiles (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    account_category TEXT NOT NULL CHECK (account_category IN ('business','school')),
+    organization_name TEXT NOT NULL,
+    organization_email TEXT NOT NULL COLLATE NOCASE,
+    organization_type TEXT NOT NULL,
+    location TEXT,
+    website TEXT,
+    contact_phone TEXT NOT NULL,
+    size_count INTEGER,
+    staff_count INTEGER,
+    intended_learners INTEGER,
+    created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
   CREATE TABLE IF NOT EXISTS school_workspaces (
@@ -244,11 +261,13 @@ addColumn("users", "email_verification_sent_at", "ALTER TABLE users ADD COLUMN e
 addColumn("users", "usage_period_started_at", "ALTER TABLE users ADD COLUMN usage_period_started_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.000Z'");
 addColumn("users", "must_change_password", "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1))");
 addColumn("users", "account_type", "ALTER TABLE users ADD COLUMN account_type TEXT NOT NULL DEFAULT 'individual' CHECK (account_type IN ('individual','school_admin','school_student'))");
+addColumn("users", "account_category", "ALTER TABLE users ADD COLUMN account_category TEXT NOT NULL DEFAULT 'individual' CHECK (account_category IN ('individual','business','school'))");
 addColumn("webhook_events", "payload_json", "ALTER TABLE webhook_events ADD COLUMN payload_json TEXT");
 addColumn("webhook_events", "attempts", "ALTER TABLE webhook_events ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0");
 addColumn("webhook_events", "next_attempt_at", "ALTER TABLE webhook_events ADD COLUMN next_attempt_at TEXT");
 
 db.exec(`
+  UPDATE users SET account_category='school' WHERE account_type IN ('school_admin','school_student') AND account_category='individual';
   CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL;
   CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users(phone) WHERE phone IS NOT NULL;
   CREATE UNIQUE INDEX IF NOT EXISTS idx_users_apple_sub ON users(apple_sub) WHERE apple_sub IS NOT NULL;
@@ -268,6 +287,7 @@ export interface UserRow {
   emailVerificationSentAt: string | null;
   level: string;
   accountType: "individual" | "school_admin" | "school_student";
+  accountCategory: "individual" | "business" | "school";
   salt: string;
   passwordHash: string;
   createdAt: string;
@@ -290,6 +310,7 @@ const userSelect = `SELECT id,name,email,email_verified AS emailVerified,google_
   email_verification_token_hash AS emailVerificationTokenHash,
   email_verification_expires_at AS emailVerificationExpiresAt,
   email_verification_sent_at AS emailVerificationSentAt,level,account_type AS accountType,
+  account_category AS accountCategory,
   salt,password_hash AS passwordHash,created_at AS createdAt,current_plan AS currentPlan,
   usage_used AS usageUsed,usage_period_started_at AS usagePeriodStartedAt,
   usage_reset_at AS usageResetAt,subscription_status AS subscriptionStatus,
@@ -322,6 +343,14 @@ export function getProfile(user: UserRow) {
   const membership = db.prepare(`SELECT m.workspace_id AS workspaceId,w.school_name AS schoolName
     FROM school_members m JOIN school_workspaces w ON w.id=m.workspace_id
     WHERE m.user_id=? AND m.status='active' LIMIT 1`).get(user.id) as { workspaceId: string; schoolName: string } | undefined;
+  const organization = db.prepare(`SELECT account_category AS accountCategory,organization_name AS name,
+    organization_email AS email,organization_type AS type,location,website,contact_phone AS contactPhone,
+    size_count AS sizeCount,staff_count AS staffCount,intended_learners AS intendedLearners
+    FROM organization_profiles WHERE user_id=? LIMIT 1`).get(user.id) as {
+      accountCategory: "business" | "school"; name: string; email: string; type: string;
+      location: string | null; website: string | null; contactPhone: string;
+      sizeCount: number | null; staffCount: number | null; intendedLearners: number | null;
+    } | undefined;
   const hasSchoolPlan = Boolean(membership && db.prepare(`SELECT 1 FROM school_subscriptions
     WHERE workspace_id=? AND status IN ('active','non-renewing','attention')
       AND (expires_at IS NULL OR expires_at>?) LIMIT 1`).get(membership.workspaceId, new Date().toISOString()));
@@ -337,6 +366,8 @@ export function getProfile(user: UserRow) {
     subjects: subjects.length ? [...new Set(subjects)] : [...defaultSubjects],
     mustChangePassword: Boolean(user.mustChangePassword),
     accountType: user.accountType || "individual",
+    accountCategory: user.accountCategory || (user.accountType === "school_admin" || user.accountType === "school_student" ? "school" : "individual"),
+    organization: organization ?? null,
     school: workspace
       ? { role: "admin", workspaceId: workspace.id, schoolName: workspace.schoolName }
       : membership
@@ -354,7 +385,7 @@ export function getProfile(user: UserRow) {
       cancelAtPeriodEnd: false,
       suspended: Boolean(user.suspendedAt),
       suspensionReason: user.suspensionReason,
-      isAdmin: Boolean(process.env.ADMIN_EMAIL && user.email.toLowerCase() === process.env.ADMIN_EMAIL.trim().toLowerCase()),
+      isAdmin: Boolean(process.env.ADMIN_EMAIL?.trim() && user.email.trim().toLowerCase() === process.env.ADMIN_EMAIL.trim().toLowerCase()),
     },
   };
 }

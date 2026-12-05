@@ -64,7 +64,7 @@ export function SchoolDashboard() {
   const [status, setStatus] = useState<SchoolStatus | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
   const [activity, setActivity] = useState<SchoolActivity[]>([]);
-  const [schoolName, setSchoolName] = useState("");
+  const [schoolName, setSchoolName] = useState(profile?.organization?.accountCategory === "school" ? profile.organization.name : "");
   const [studentName, setStudentName] = useState("");
   const [studentEmail, setStudentEmail] = useState("");
   const [credentials, setCredentials] = useState<CreatedStudent | null>(null);

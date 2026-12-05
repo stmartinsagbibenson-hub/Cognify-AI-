@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, CheckCircle2, Moon, Palette, Save, Settings2, Sun, UserRound, X } from "lucide-react";
+import { Check, CheckCircle2, Moon, Palette, Save, Sun, UserRound, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useTheme, type ThemeMode } from "../context/ThemeContext";
@@ -65,7 +65,7 @@ export function Settings() {
 
   return (
     <motion.div className="settings-page" initial={{ opacity: 0, y: 9 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
-      <header className="settings-heading"><span className="settings-heading-icon"><Settings2 size={19} /></span><div><p className="eyebrow">Make it yours</p><h1>Settings</h1><p>Shape your study space to fit the way you learn.</p></div></header>
+      <header className="settings-heading"><span className="settings-heading-icon"><UserRound size={19} /></span><div><p className="eyebrow">Your Cognify profile</p><h1>My Account</h1><p>Manage your profile, learning preferences, and appearance.</p></div></header>
 
       <div className="settings-layout">
         <nav className="settings-tabs glass-surface" aria-label="Settings sections">
@@ -77,6 +77,16 @@ export function Settings() {
           {tab === "preferences" ? (
             <motion.form key="preferences" className="settings-panel glass-surface" onSubmit={savePreferences} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.18 }}>
               <div className="settings-panel-heading"><div><p className="eyebrow">Your profile</p><h2>Learning preferences</h2></div></div>
+              <section className="settings-account-summary" aria-label="Account type and organization profile">
+                <div><span>Account type</span><strong>{profile?.accountCategory === "school" ? "School" : profile?.accountCategory === "business" ? "Business" : "Personal / Individual"}</strong></div>
+                {profile?.organization && <>
+                  <div><span>Organization</span><strong>{profile.organization.name}</strong></div>
+                  <div><span>{profile.organization.accountCategory === "school" ? "School type" : "Business type"}</span><strong>{profile.organization.type}</strong></div>
+                  <div><span>Organization email</span><strong>{profile.organization.email}</strong></div>
+                  {profile.organization.location && <div><span>Location</span><strong>{profile.organization.location}</strong></div>}
+                  <div><span>Contact phone</span><strong>{profile.organization.contactPhone}</strong></div>
+                </>}
+              </section>
               <div className="settings-field-grid">
                 <label className="settings-field">Display name<input value={name} onChange={(event) => { setName(event.target.value); setNotice(""); }} maxLength={40} autoComplete="name" /></label>
                 <label className="settings-field">Tutor explanation style<select value={level} onChange={(event) => { setLevel(event.target.value); setNotice(""); }}><option value="simple">Simple — clear and step by step</option><option value="balanced">Balanced — helpful detail</option><option value="deep">Deep — explore the full idea</option></select></label>
