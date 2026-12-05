@@ -35,15 +35,15 @@ function pricingInfo() {
 
 function ensurePaystackPlan(): Promise<string> {
   const stored = getSetting("paystack_plan_code") || "";
-  if (stored && getSetting("paystack_plan_mode") === "test") return Promise.resolve(stored);
-  if (!paymentProvider.configured) return Promise.reject(new Error("Paystack test mode is not configured."));
+  if (stored && paymentProvider.mode && getSetting("paystack_plan_mode") === paymentProvider.mode) return Promise.resolve(stored);
+  if (!paymentProvider.configured) return Promise.reject(new Error("Paystack is not configured for this environment."));
   if (!planPromise) {
     planPromise = (async () => {
       const amount = premiumPriceMinor();
       const plan = await paymentProvider.createMonthlyPlan(amount);
       if (!plan.plan_code || Number(plan.amount) !== amount || plan.currency !== "NGN") throw new Error("Paystack returned a plan that does not match Cognify’s current NGN price.");
       setSetting("paystack_plan_code", plan.plan_code);
-      setSetting("paystack_plan_mode", "test");
+      setSetting("paystack_plan_mode", paymentProvider.mode || "");
       return plan.plan_code;
     })();
   }
@@ -350,7 +350,7 @@ export const billingRoutes = async (app: FastifyInstance): Promise<void> => {
     const denied = usageAccessError(user.id);
     if (denied) return reply.code(denied.status).send(denied);
     if (billingSummary(user.id)?.plan === "premium") return reply.code(409).send({ error: "Your Premium subscription is already active." });
-    if (!paymentProvider.configured) return reply.code(503).send({ error: "Paystack test mode is not configured." });
+    if (!paymentProvider.configured) return reply.code(503).send({ error: "Paystack is not configured for this environment." });
 
     let baseUrl: URL;
     try { baseUrl = new URL(process.env.APP_URL?.trim() || process.env.PUBLIC_APP_URL?.trim() || config.publicAppOrigin); }
@@ -423,7 +423,7 @@ export const billingRoutes = async (app: FastifyInstance): Promise<void> => {
   app.post("/api/billing/cancel", async (request, reply) => {
     const user = request.authUser;
     if (!user) return reply.code(401).send({ error: "Sign in to manage your subscription." });
-    if (!paymentProvider.configured) return reply.code(503).send({ error: "Subscription management is not configured for Paystack test mode." });
+    if (!paymentProvider.configured) return reply.code(503).send({ error: "Subscription management is not configured for this environment." });
     const summary = billingSummary(user.id);
     if (!summary || summary.plan !== "premium" || summary.cancelAtPeriodEnd) return reply.code(409).send({ error: "There is no renewable Premium subscription to cancel." });
     const subscription = db.prepare(`SELECT provider_subscription_id AS code,provider_email_token AS emailToken

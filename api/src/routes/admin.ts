@@ -23,7 +23,7 @@ const userAccessSchema = z.object({
 
 function isConfiguredAdmin(request: FastifyRequest): boolean {
   const configuredEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  return Boolean(configuredEmail && request.authUser?.email.toLowerCase() === configuredEmail);
+  return Boolean(configuredEmail && request.authUser?.email.trim().toLowerCase() === configuredEmail);
 }
 
 function hasAdminGrant(request: FastifyRequest): boolean {
@@ -136,7 +136,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     noStore(reply);
     if (!adminAuthorized(request)) return sendDenied(reply);
 
-    const users = db.prepare(`SELECT u.id,u.name,u.email,u.account_type AS accountType,u.current_plan AS plan,
+    const users = db.prepare(`SELECT u.id,u.name,u.email,
+      CASE WHEN u.account_category='school' AND u.account_type='school_student' THEN 'school_student'
+        ELSE u.account_category END AS accountType,u.current_plan AS plan,
       CASE WHEN u.current_plan='premium' THEN (
         SELECT COUNT(*) FROM usage_records r
         WHERE r.user_id=u.id AND r.status='consumed' AND r.consumed_at>=u.usage_period_started_at

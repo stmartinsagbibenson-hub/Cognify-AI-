@@ -27,10 +27,10 @@ Set these values in the host's secret/environment settings. Do not copy real val
 | `TERMII_BASE_URL`, `TERMII_CHANNEL` | Optional Termii endpoint/channel overrides; defaults are `https://api.ng.termii.com` and `generic`. |
 | `SMS_DAILY_LIMIT`, `OTP_SECRET` | Optional phone-code rate limit and HMAC secret. `OTP_SECRET` falls back to `ADMIN_ACCESS_KEY` when blank. |
 | `DEV_LOG_AUTH_LINKS` | Set to `true` only for local development to log verification and password-reset links in the API terminal. Production always disables auth-link logging. |
-| `PAYMENT_PROVIDER`, `PAYSTACK_MODE`, `PAYSTACK_SECRET_KEY` | The current React/Fastify adapter supports Paystack test mode only. Do not configure a live key or run real payments. |
-| `PAYSTACK_PLAN_CODE` | Optional Paystack test plan code; leave blank to let Cognify create a monthly NGN test plan. Do not configure a live plan code. |
-| `PAYSTACK_PREMIUM_PLUS_PLAN_CODE` | Optional Paystack test plan code override for the school Premium Plus annual plan. |
-| `ADMIN_EMAIL`, `ADMIN_ACCESS_KEY` | The admin account address and a private key of at least 32 characters. Generate with `openssl rand -hex 32`. |
+| PAYMENT_PROVIDER, PAYSTACK_MODE, PAYSTACK_SECRET_KEY, PAYSTACK_WEBHOOK_SECRET | Optional until payments are enabled. Production payments require PAYSTACK_MODE=live, a matching sk_live_ key, and an active whsec_ webhook signing secret. Test mode or test keys keep payment endpoints disabled; the service can still start. |
+| PAYSTACK_PLAN_CODE | Optional live monthly plan code; leave blank to let Cognify create a plan at the current Premium price. |
+| PAYSTACK_PREMIUM_PLUS_PLAN_CODE | Optional live annual plan code for school Premium Plus; leave blank to let Cognify create it. |
+| ADMIN_EMAIL, ADMIN_ACCESS_KEY | Set ADMIN_EMAIL to the exact Cognify administrator address (cognifyailearning@gmail.com) and keep the access key private. Generate a key of at least 32 characters with openssl rand -hex 32. |
 | `FREE_USAGE_LIMIT`, `PREMIUM_PRICE_NGN` | Initial SQLite settings; the admin page can change them later. |
 | `PUBLIC_APP_URL` | Deprecated compatibility alias. Use `APP_URL`. |
 | `GOOGLE_REDIRECT_URI` | Deprecated. Cognify derives the callback from `APP_URL`; remove this variable. |
@@ -39,7 +39,7 @@ Set these values in the host's secret/environment settings. Do not copy real val
 | `COGNIFY_SKIP_DOTENV` | Set `true` only for isolated local helper checks that must not open the root `.env`; normal development leaves it `false`. |
 | `SMOKE_CAPTURE_PATH`, `SMOKE_RESEND_FAIL` | Internal smoke-test controls. Leave blank/false outside the smoke suite. |
 
-The application validates required production email, admin, OAuth, AI, HTTPS origin, secure-cookie, runtime, and port settings before opening the database. Production startup requires canonical `APP_URL`; the old `PUBLIC_APP_URL` name is accepted only as a compatibility fallback outside production. Payment operations currently accept only Paystack test mode with an `sk_test_...` key. Live-mode checkout is not implemented in the React/Fastify rebuild; keep payment launch disabled until it is added and verified.
+The application validates required production email, admin, OAuth, AI, HTTPS origin, secure-cookie, runtime, and port settings before opening the database. Production startup requires canonical APP_URL; the old PUBLIC_APP_URL name is accepted only as a compatibility fallback outside production. The service can start while payment credentials are blank or still set to test mode, but production payment endpoints remain unavailable unless `PAYSTACK_MODE=live`, the secret starts with `sk_live_`, and the webhook signing secret starts with `whsec_`.
 
 ### Render native Node web service
 
@@ -56,6 +56,28 @@ Use the repository root as the service root directory and select the Node runtim
 | `PORT` | Keep Render's injected value; Cognify defaults to `3000` when it is absent. |
 
 Keep one service instance while using SQLite. Only files under the attached disk mount survive deploys and restarts. If you choose Render's Docker runtime instead, the Dockerfile builds the same workspaces and supplies its own start command; leave the native Build and Start fields unused.
+
+### Enable Paystack live payments
+
+Live checkout uses Paystack's hosted authorization URL. Cognify initializes and verifies transactions on the API server, so this flow does not need a Paystack public key in frontend configuration.
+
+1. Activate the Paystack account and switch the dashboard to Live mode. In Paystack, copy the live secret key (sk_live_...) from the API keys page.
+2. Under Developers > API configuration, create an active live webhook signing secret (whsec_...). Paystack test and live signing secrets are separate.
+3. In Render's Environment settings, set:
+
+   ~~~text
+   PAYSTACK_MODE=live
+   PAYSTACK_SECRET_KEY=
+   PAYSTACK_WEBHOOK_SECRET=
+   PAYSTACK_PLAN_CODE=
+   PAYSTACK_PREMIUM_PLUS_PLAN_CODE=
+   ~~~
+
+   Paste the live secret key and webhook signing secret into their respective values. Plan-code values are optional; blank values let Cognify create plans for the configured prices.
+4. Set the Paystack live webhook URL to https://cognify-ai-r1xs.onrender.com/api/paystack/webhook. The server verifies the timestamped Paystack-Signature over the raw body, then verifies successful transactions with Paystack before granting access.
+5. Deploy, check /healthz, and confirm the admin billing status says Paystack is configured. This checks local mode and key prefixes; it does not confirm that Paystack has accepted the credentials. Complete an owner-controlled real payment and verify the transaction and webhook in both Cognify and the Paystack dashboard before announcing live billing.
+
+Do not put either Paystack secret in .env.example, frontend variables, screenshots, or Git. Keep the values blank in local templates and add the actual values only in Render's private environment settings.
 
 ### Reverse proxy and HTTPS
 
@@ -117,9 +139,9 @@ For an explicit production delivery check only, set `ALLOW_PRODUCTION_TEST_EMAIL
 3. In Paystack **Test Mode**, register `https://<staging-domain>/api/paystack/webhook` and enable the transaction/subscription events used by Cognify: `charge.success`, `charge.failed`, `subscription.create`, `subscription.not_renew`, `subscription.disable`, and `invoice.payment_failed`; enable refund events if refunds are used.
 4. Complete a Paystack test checkout. Confirm the callback page keeps Premium locked until the signed webhook is processed, then confirm a duplicate delivery does not create another successful payment.
 5. `npm.cmd run webhook:test -- https://<staging-domain>` sends the same signed, harmless test event twice and checks for two HTTP 200 acknowledgements. It requires `PAYSTACK_MODE=test` and a `sk_test_...` key and refuses production mode. This checks signature handling/idempotent acknowledgement; the checkout test checks subscription state.
-6. Live payment deployment is not supported by the current React/Fastify adapter. Do not provide a live secret or configure a live webhook until live-mode support has been implemented and verified.
+6. Live-mode checkout and webhook verification are supported by the React/Fastify adapter and covered with mocked production-mode credentials. Before launch, configure the real live credentials, complete a low-value Paystack live transaction, confirm the signed webhook activates the subscription, and verify duplicate delivery is idempotent.
 
-Paystack signs the original webhook body with HMAC SHA512. Cognify verifies the signature before saving the event, acknowledges quickly after persisting it, then processes it from a retryable SQLite queue. The browser return page only displays status; Premium is granted from the signed webhook after transaction verification with Paystack. In this rebuild, checkout and plan creation are limited to Paystack test mode.
+Paystack signs the original webhook body with HMAC SHA512. Cognify verifies the signature before saving the event, acknowledges quickly after persisting it, then processes it from a retryable SQLite queue. The browser return page only displays status; Premium is granted from the signed webhook after transaction verification with Paystack. Production checkout uses live mode only; test mode remains for development and staging.
 
 ## Host choice and platform setup
 

@@ -35,11 +35,16 @@ export const paystackWebhookRoutes = async (app: FastifyInstance): Promise<void>
   });
 
   app.post("/api/paystack/webhook", { bodyLimit: 1_048_576 }, async (request, reply) => {
-    if (!paymentProvider.configured) return reply.code(503).send({ error: "Paystack webhook is not configured for test mode." });
+    if (!paymentProvider.configured) return reply.code(503).send({ error: "Paystack webhook is not configured for this environment." });
     const raw = request.paystackRawBody;
     if (!raw?.length) return reply.code(413).send({ error: "Webhook payload is empty or too large." });
-    const suppliedSignature = request.headers["x-paystack-signature"];
-    if (!paymentProvider.verifyWebhook(raw, Array.isArray(suppliedSignature) ? suppliedSignature[0] : suppliedSignature)) {
+    const suppliedSignature = request.headers["paystack-signature"];
+    const legacySignature = request.headers["x-paystack-signature"];
+    if (!paymentProvider.verifyWebhook(
+      raw,
+      Array.isArray(suppliedSignature) ? suppliedSignature[0] : suppliedSignature,
+      Array.isArray(legacySignature) ? legacySignature[0] : legacySignature,
+    )) {
       return reply.code(401).send({ error: "Invalid payment webhook signature." });
     }
     const event = request.body as { event?: unknown } | null;

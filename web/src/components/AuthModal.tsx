@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, Apple, CheckCircle2, Mail, Phone, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Apple, BriefcaseBusiness, CheckCircle2, GraduationCap, Mail, Phone, ShieldCheck, UserRound } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
 import { CognifyMark } from "./CognifyMark";
-import { useAuth } from "../context/AuthContext";
+import { useAuth, type AccountCategory } from "../context/AuthContext";
 
-type AuthMode = "login" | "signup" | "reset" | "verify" | "phone";
+type AuthMode = "login" | "account-type" | "signup" | "reset" | "verify" | "phone";
 
 export function AuthModal() {
   const { providers, signIn, signUp, verifyEmail, resendVerification, requestPasswordReset, resetPassword, sendPhoneCode, verifyPhoneCode } = useAuth();
@@ -14,7 +14,16 @@ export function AuthModal() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
-  const [accountType, setAccountType] = useState<"individual" | "school_admin">("individual");
+  const [accountCategory, setAccountCategory] = useState<AccountCategory>("individual");
+  const [organizationName, setOrganizationName] = useState("");
+  const [organizationEmail, setOrganizationEmail] = useState("");
+  const [organizationType, setOrganizationType] = useState("");
+  const [location, setLocation] = useState("");
+  const [website, setWebsite] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [sizeCount, setSizeCount] = useState("");
+  const [staffCount, setStaffCount] = useState("");
+  const [intendedLearners, setIntendedLearners] = useState("");
   const [phone, setPhone] = useState("");
   const [phoneCode, setPhoneCode] = useState("");
   const [phoneSent, setPhoneSent] = useState(false);
@@ -55,12 +64,23 @@ export function AuthModal() {
         await signIn(email, password);
       } else if (mode === "signup") {
         if (password !== confirmation) throw new Error("Those passwords do not match.");
-        const result = await signUp({ name, email, password, accountType });
+        const organization = accountCategory === "individual" ? undefined : {
+          organizationName,
+          organizationEmail: accountCategory === "business" ? email : organizationEmail,
+          organizationType,
+          location,
+          website,
+          contactPhone,
+          sizeCount: Number(sizeCount),
+          ...(accountCategory === "school" ? { staffCount: Number(staffCount) } : {}),
+          intendedLearners: Number(intendedLearners),
+        };
+        const result = await signUp({ name, email, password, accountCategory, ...(organization ? { organization } : {}) });
         setEmail(result.email);
         setMode("verify");
         setMessage(result.verificationEmailStatus === "sent"
-          ? "Your profile is ready. Check your email for a verification link."
-          : "Your profile is ready, but the verification email could not be sent. Try resending the link.");
+          ? "Your account is ready. Check your email for a verification link."
+          : "Your account is ready, but the verification email could not be sent. Try resending the link.");
       } else if (mode === "verify") {
         if (!verificationToken) {
           await resendVerification(email);
@@ -104,9 +124,22 @@ export function AuthModal() {
     }
   };
 
-  const title = mode === "signup" ? "Make room to grow" : mode === "reset" ? (resetToken ? "Set a new password" : "Reset your password") : mode === "verify" ? "Check your inbox" : mode === "phone" ? "Sign in with your phone" : "Welcome back";
+  const title = mode === "account-type" ? "Choose your account type"
+    : mode === "signup" ? (accountCategory === "school" ? "Set up your school" : accountCategory === "business" ? "Set up your business" : "Make room to grow")
+      : mode === "reset" ? (resetToken ? "Set a new password" : "Reset your password")
+        : mode === "verify" ? "Check your inbox"
+          : mode === "phone" ? "Sign in with your phone" : "Welcome back";
+  const copy = mode === "account-type" ? "Choose the profile that best describes how you will use Cognify."
+    : mode === "signup" && accountCategory === "school" ? "Create an administrator account and add your school details."
+      : mode === "signup" && accountCategory === "business" ? "Create a business profile for your organization and learners."
+        : mode === "signup" ? "Create your account and make learning feel more manageable."
+          : mode === "phone" ? "We will send a short code to your Nigerian mobile number."
+            : mode === "verify" ? "Use the link we sent to finish setting up your profile."
+              : "Pick up where you left off.";
   const showEmail = mode === "login" || mode === "signup";
-  const showPassword = mode === "login" || (mode === "signup") || (mode === "reset" && Boolean(resetToken));
+  const showPassword = mode === "login" || mode === "signup" || (mode === "reset" && Boolean(resetToken));
+  const registrationNameLabel = accountCategory === "school" ? "Administrator's full name"
+    : accountCategory === "business" ? "Contact person's full name" : "Full name";
 
   return (
     <div className="auth-gate">
@@ -120,25 +153,59 @@ export function AuthModal() {
         <div className="auth-art-note"><CheckCircle2 size={17} /><span>A steady routine, built around you</span></div>
       </motion.div>
 
-      <motion.section className="auth-card auth-main-card liquid-glass" role="dialog" aria-modal="true" aria-labelledby="auth-title" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+      <motion.section className={"auth-card auth-main-card liquid-glass" + (mode === "signup" || mode === "account-type" ? " auth-registration-card" : "")} role="dialog" aria-modal="true" aria-labelledby="auth-title" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
         <AnimatePresence mode="wait">
           <motion.div key={mode} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.18 }}>
             <div className="auth-mobile-brand"><span className="brand-mark"><CognifyMark /></span>Cognify</div>
             <p className="eyebrow">Your study space</p>
             <h2 id="auth-title">{title}</h2>
-            <p className="auth-copy">{mode === "signup" ? "Create your account and make learning feel more manageable." : mode === "phone" ? "We will send a short code to your Nigerian mobile number." : mode === "verify" ? "Use the link we sent to finish setting up your profile." : "Pick up where you left off."}</p>
+            <p className="auth-copy">{copy}</p>
+
+            {mode === "account-type" && <>
+              <div className="account-type-grid" aria-label="Account type">
+                <button type="button" aria-pressed={accountCategory === "individual"} className={"account-type-card" + (accountCategory === "individual" ? " selected" : "")} onClick={() => setAccountCategory("individual")}>
+                  <span className="account-type-icon"><UserRound size={21} /></span><strong>Personal / Individual</strong><span>For learners using Cognify for their own study goals.</span>
+                </button>
+                <button type="button" aria-pressed={accountCategory === "business"} className={"account-type-card" + (accountCategory === "business" ? " selected" : "")} onClick={() => setAccountCategory("business")}>
+                  <span className="account-type-icon"><BriefcaseBusiness size={21} /></span><strong>Business</strong><span>For companies, training providers, and business learners.</span>
+                </button>
+                <button type="button" aria-pressed={accountCategory === "school"} className={"account-type-card" + (accountCategory === "school" ? " selected" : "")} onClick={() => setAccountCategory("school")}>
+                  <span className="account-type-icon"><GraduationCap size={21} /></span><strong>School</strong><span>For schools and institutions preparing to support students.</span>
+                </button>
+              </div>
+              {error && <p className="form-message error-message" role="alert">{error}</p>}
+              <button className="button-primary auth-submit" type="button" onClick={() => changeMode("signup")}>Continue <ArrowRight size={17} /></button>
+              <button type="button" className="text-action back-action" onClick={() => changeMode("login")}><ArrowLeft size={15} />Back to sign in</button>
+            </>}
 
             {mode === "login" && <div className="auth-provider-row">
-              {providers.google && <a className="provider-button" href="/auth/google/start"><span className="google-g">G</span>Continue with Google</a>}
+              {providers.google && <a className="google-provider-link" href="/auth/google/start" aria-label="Sign in with Google">
+                <img className="google-provider-asset" src="/google-signin-button.png" alt="" width="360" height="80" />
+              </a>}
               {providers.apple && <a className="provider-button" href="/auth/apple/start"><Apple size={17} />Continue with Apple</a>}
             </div>}
 
             {(mode === "login" && (providers.google || providers.apple)) && <div className="auth-divider"><span>or use email</span></div>}
 
-            <form className="auth-form" onSubmit={submit}>
-              {mode === "signup" && <label>Your name<input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={40} required /></label>}
-              {mode === "signup" && <label>Account type<select value={accountType} onChange={(event) => setAccountType(event.target.value as "individual" | "school_admin")}><option value="individual">Individual learner</option><option value="school_admin">School administrator</option></select></label>}
-              {showEmail && <label>Email address<span className="input-wrap"><Mail size={16} /><input autoComplete="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></span></label>}
+            {(mode === "login" || mode === "signup" || mode === "phone" || mode === "verify" || mode === "reset") && <form className="auth-form" onSubmit={submit}>
+              {mode === "signup" && <label>{registrationNameLabel}<input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={40} required /></label>}
+              {mode === "signup" && accountCategory !== "individual" && <>
+                <label>{accountCategory === "school" ? "School name" : "Business or organization name"}<input autoComplete="organization" value={organizationName} onChange={(event) => setOrganizationName(event.target.value)} maxLength={120} required /></label>
+                {accountCategory === "school" && <label>School email address<input autoComplete="email" type="email" value={organizationEmail} onChange={(event) => setOrganizationEmail(event.target.value)} required /></label>}
+                {accountCategory === "business" && <label>Business type or industry<input value={organizationType} onChange={(event) => setOrganizationType(event.target.value)} maxLength={80} placeholder="For example, professional training" required /></label>}
+                {accountCategory === "school" && <label>School type<select value={organizationType} onChange={(event) => setOrganizationType(event.target.value)} required><option value="">Choose a school type</option><option>Primary</option><option>Secondary</option><option>Tertiary</option><option>Other</option></select></label>}
+                {accountCategory === "school" && <label>School location<input autoComplete="address-level2" value={location} onChange={(event) => setLocation(event.target.value)} maxLength={180} required /></label>}
+                {accountCategory === "business" && <label>Business location <span className="optional-label">Optional</span><input autoComplete="address-level2" value={location} onChange={(event) => setLocation(event.target.value)} maxLength={180} /></label>}
+                {accountCategory === "school" && <label>School website <span className="optional-label">Optional</span><input type="url" autoComplete="url" placeholder="https://" value={website} onChange={(event) => setWebsite(event.target.value)} maxLength={240} /></label>}
+                {accountCategory === "business" && <label>Business website <span className="optional-label">Optional</span><input type="url" autoComplete="url" placeholder="https://" value={website} onChange={(event) => setWebsite(event.target.value)} maxLength={240} /></label>}
+                <label>Contact phone<input autoComplete="tel" type="tel" value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} maxLength={24} required /></label>
+                <div className="auth-number-grid">
+                  <label>{accountCategory === "school" ? "Total students" : "Number of employees"}<input type="number" min="1" max="10000000" value={sizeCount} onChange={(event) => setSizeCount(event.target.value)} required /></label>
+                  {accountCategory === "school" && <label>Teachers or staff<input type="number" min="1" max="10000000" value={staffCount} onChange={(event) => setStaffCount(event.target.value)} required /></label>}
+                  <label>Intended learner accounts<input type="number" min="1" max="10000000" value={intendedLearners} onChange={(event) => setIntendedLearners(event.target.value)} required /></label>
+                </div>
+              </>}
+              {showEmail && <label>{mode === "signup" && accountCategory === "school" ? "Administrator email address" : mode === "signup" && accountCategory === "business" ? "Business account email" : "Email address"}<span className="input-wrap"><Mail size={16} /><input autoComplete="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></span></label>}
               {showPassword && <label>{mode === "reset" ? "New password" : "Password"}<input autoComplete={mode === "login" ? "current-password" : "new-password"} type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={10} maxLength={128} required /></label>}
               {(mode === "signup" || (mode === "reset" && Boolean(resetToken))) && <label>Confirm password<input autoComplete="new-password" type="password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} minLength={10} maxLength={128} required /></label>}
               {mode === "phone" && <>
@@ -153,14 +220,15 @@ export function AuthModal() {
                 {mode === "login" ? "Sign in" : mode === "signup" ? "Create account" : mode === "phone" ? (phoneSent ? "Verify code" : "Send code") : mode === "verify" ? (verificationToken ? "Verify email" : "Resend verification link") : resetToken ? "Save new password" : "Send reset link"}
                 <ArrowRight size={17} />
               </button>
-            </form>
+            </form>}
 
             {mode === "login" && providers.phone && <button type="button" className="text-action phone-action" onClick={() => { setPhoneSent(false); changeMode("phone"); }}><Phone size={15} />Use phone instead</button>}
             {mode === "login" && needsVerification && <button type="button" className="text-action back-action" onClick={() => changeMode("verify")}>Resend verification link</button>}
-            {mode === "login" && <div className="auth-links"><button type="button" className="text-action" onClick={() => changeMode("reset")}>Forgot password?</button><button type="button" className="text-action" onClick={() => changeMode("signup")}>Create an account <ArrowRight size={14} /></button></div>}
-            {mode !== "login" && mode !== "verify" && <button type="button" className="text-action back-action" onClick={() => changeMode("login")}><ArrowLeft size={15} />Back to sign in</button>}
+            {mode === "login" && <div className="auth-links"><button type="button" className="text-action" onClick={() => changeMode("reset")}>Forgot password?</button><button type="button" className="text-action" onClick={() => changeMode("account-type")}>Create an account <ArrowRight size={14} /></button></div>}
+            {mode === "signup" && <button type="button" className="text-action back-action" onClick={() => changeMode("account-type")}><ArrowLeft size={15} />Change account type</button>}
+            {mode !== "login" && mode !== "account-type" && mode !== "signup" && mode !== "verify" && <button type="button" className="text-action back-action" onClick={() => changeMode("login")}><ArrowLeft size={15} />Back to sign in</button>}
             {mode === "verify" && !verificationToken && <button type="button" className="text-action back-action" onClick={() => changeMode("login")}><ArrowLeft size={15} />Back to sign in</button>}
-            <p className="auth-privacy"><ShieldCheck size={14} />Your account details stay protected.</p>
+            {mode !== "account-type" && <p className="auth-privacy"><ShieldCheck size={14} />Your account details stay protected.</p>}
           </motion.div>
         </AnimatePresence>
       </motion.section>

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, CalendarDays, ChevronDown, GraduationCap, House, Layers3, MessageCircle, Moon, Settings2, Sun, Target, LogOut, LoaderCircle, School, ShieldCheck, Menu, X } from "lucide-react";
+import { ArrowRight, BookOpen, BriefcaseBusiness, CalendarDays, ChevronDown, GraduationCap, House, Layers3, MessageCircle, Moon, Settings2, Sun, Target, LogOut, LoaderCircle, School, ShieldCheck, Menu, X, UserRound } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { AuthModal } from "../components/AuthModal";
@@ -27,13 +27,13 @@ const SchoolDashboardPage = lazy(async () => ({ default: (await import("../pages
 const AdminPage = lazy(async () => ({ default: (await import("../pages/Admin")).Admin }));
 
 const navigation = [
-  { to: "/", label: "Overview", icon: House, description: "Your learning home" },
+  { to: "/", label: "Learning overview", icon: House, description: "Your learning home" },
   { to: "/subjects", label: "My subjects", icon: BookOpen, description: "Your subjects and topics" },
   { to: "/practice", label: "Practice", icon: Target, description: "Quick quizzes and practice" },
   { to: "/exams", label: "JAMB exams", icon: GraduationCap, description: "JAMB question practice" },
   { to: "/planner", label: "Study planner", icon: CalendarDays, description: "Your study plan" },
   { to: "/flashcards", label: "Flashcards", icon: Layers3, description: "Remember what you learn" },
-  { to: "/settings", label: "Settings", icon: Settings2, description: "Personalize Cognify" },
+  { to: "/settings", label: "My Account", icon: UserRound, description: "Your profile and preferences" },
 ];
 
 function CurrentPage() {
@@ -71,6 +71,7 @@ function CurrentPage() {
 
 export function StudyLayout() {
   const { ready, profile, signOut } = useAuth();
+  const { pathname } = useLocation();
   const { mode, toggleMode } = useTheme();
   const { openTutor } = useTutor();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -117,7 +118,7 @@ export function StudyLayout() {
             </button>
             <div className="sidebar-bottom">
               <div className="sidebar-note"><span className="note-icon"><Target size={16} /></span><p>Pick the subject you want to work on today.</p></div>
-              <div className="sidebar-account"><div className="account-avatar">{profile.name.slice(0, 1).toUpperCase()}</div><div className="account-copy"><strong>{profile.name}</strong><span>{profile.school?.schoolName || "Learner"}</span></div><button type="button" aria-label="Account actions" className="account-menu-button" onClick={() => setMenuOpen((open) => !open)}><ChevronDown size={16} /></button>
+              <div className="sidebar-account"><div className="account-avatar">{profile.name.slice(0, 1).toUpperCase()}</div><div className="account-copy"><strong>{profile.name}</strong><span>{profile.school?.schoolName || profile.organization?.name || (profile.accountCategory === "business" ? "Business account" : profile.accountCategory === "school" ? "School account" : "Personal account")}</span></div><button type="button" aria-label="Account actions" className="account-menu-button" onClick={() => setMenuOpen((open) => !open)}><ChevronDown size={16} /></button>
                 {menuOpen && <div className="account-popover"><NavLink to="/settings" onClick={() => setMenuOpen(false)}>Profile & settings</NavLink><button type="button" onClick={doSignOut}><LogOut size={15} />Sign out</button></div>}
               </div>
             </div>
@@ -133,7 +134,14 @@ export function StudyLayout() {
               </div>
             </header>
             {signOutError && <p className="form-message error-message signout-message" role="alert">{signOutError}</p>}
-            <div className="study-page-content"><CurrentPage /></div>
+            <div className="study-page-content">
+              {profile.accountCategory === "business" && profile.organization && pathname === "/" && <section className="business-account-banner glass-surface" aria-label="Business account overview">
+                <span className="business-account-icon"><BriefcaseBusiness size={19} /></span>
+                <div><p className="eyebrow">Business account</p><h2>{profile.organization.name}</h2><p>{profile.organization.type}{profile.organization.intendedLearners ? " · " + profile.organization.intendedLearners + " intended learners" : ""}. Your organization profile is ready.</p></div>
+                <NavLink to="/subjects" className="button-secondary">Browse learning tools<ArrowRight size={15} /></NavLink>
+              </section>}
+              <CurrentPage />
+            </div>
           </main>
 
           <nav className={`mobile-nav glass-surface liquid-glass${mobileNavOpen ? " is-open" : ""}`} aria-label="Mobile navigation">

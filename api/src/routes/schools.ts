@@ -89,15 +89,15 @@ async function ensureSchoolPlan(): Promise<string> {
     || getSetting("premium_plus_paystack_plan_mode")
     || "";
   if (configuredCode && paymentProvider.configured) return configuredCode;
-  if (storedCode && storedMode === "test") return storedCode;
-  if (!paymentProvider.configured) throw new Error("Paystack test mode is not configured.");
+  if (storedCode && paymentProvider.mode && storedMode === paymentProvider.mode) return storedCode;
+  if (!paymentProvider.configured) throw new Error("Paystack is not configured for this environment.");
   if (!schoolPlanPromise) {
     schoolPlanPromise = (async () => {
       const amount = premiumPlusPriceMinor();
       const plan = await paymentProvider.createAnnualSchoolPlan(amount);
       if (!plan.plan_code || Number(plan.amount) !== amount || plan.currency !== "NGN") throw new Error("Paystack returned a plan with a mismatched amount or currency.");
       setSetting("paystack_premium_plus_plan_code", plan.plan_code);
-      setSetting("paystack_premium_plus_plan_mode", "test");
+      setSetting("paystack_premium_plus_plan_mode", paymentProvider.mode || "");
       return plan.plan_code;
     })();
   }
@@ -240,7 +240,7 @@ export const schoolRoutes = async (app: FastifyInstance): Promise<void> => {
       && subscription.expiresAt && Date.parse(subscription.expiresAt) > Date.now()) {
       return reply.code(409).send({ error: "Premium Plus is already active for this workspace.", workspace: summary });
     }
-    if (!paymentProvider.configured) return reply.code(503).send({ error: "Paystack test mode is not configured." });
+    if (!paymentProvider.configured) return reply.code(503).send({ error: "Paystack is not configured for this environment." });
     let baseUrl: URL;
     try { baseUrl = new URL(process.env.APP_URL?.trim() || process.env.PUBLIC_APP_URL?.trim() || config.publicAppOrigin); }
     catch { return reply.code(500).send({ error: "Set APP_URL before opening checkout." }); }
@@ -350,9 +350,9 @@ export const schoolRoutes = async (app: FastifyInstance): Promise<void> => {
       const activeCount = Number((db.prepare("SELECT COUNT(*) AS count FROM school_members WHERE workspace_id=? AND status='active'").get(workspace.id) as { count: number }).count);
       if (activeCount >= studentLimit) { db.exec("ROLLBACK"); return reply.code(409).send({ error: "Your Premium Plus workspace has reached its 50 active-student limit." }); }
       if (getUserByEmail(parsed.data.email)) { db.exec("ROLLBACK"); return reply.code(409).send({ error: "That email already belongs to a Cognify account. Use a different email." }); }
-      db.prepare(`INSERT INTO users(id,name,email,email_verified,level,account_type,salt,password_hash,created_at,
+      db.prepare(`INSERT INTO users(id,name,email,email_verified,level,account_type,account_category,salt,password_hash,created_at,
         usage_period_started_at,usage_reset_at,must_change_password)
-        VALUES(?,?,?,1,'simple','school_student',?,?,?,?,?,1)`)
+        VALUES(?,?,?,1,'simple','school_student','school',?,?,?,?,?,1)`)
         .run(userId, parsed.data.name, parsed.data.email, salt, hash.toString("hex"), now, now, resetAt);
       db.prepare(`INSERT INTO school_members(id,workspace_id,user_id,added_by,status,created_at,updated_at)
         VALUES(?,?,?,?,'active',?,?)`).run(randomUUID(), workspace.id, userId, admin.id, now, now);

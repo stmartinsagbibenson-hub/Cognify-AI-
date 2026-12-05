@@ -16,6 +16,21 @@ export interface BillingSummary {
   isAdmin: boolean;
 }
 
+export type AccountCategory = "individual" | "business" | "school";
+
+export interface OrganizationProfile {
+  accountCategory: "business" | "school";
+  name: string;
+  email: string;
+  type: string;
+  location: string | null;
+  website: string | null;
+  contactPhone: string;
+  sizeCount: number | null;
+  staffCount: number | null;
+  intendedLearners: number | null;
+}
+
 export interface UserProfile {
   id: string;
   name: string;
@@ -24,6 +39,8 @@ export interface UserProfile {
   subjects: string[];
   mustChangePassword: boolean;
   accountType: "individual" | "school_admin" | "school_student";
+  accountCategory: AccountCategory;
+  organization: OrganizationProfile | null;
   school: { role: "admin" | "student"; workspaceId: string; schoolName: string } | null;
   billing: BillingSummary;
 }
@@ -39,7 +56,23 @@ interface AuthContextValue {
   profile: UserProfile | null;
   providers: AuthProviders;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (input: { name: string; email: string; password: string; accountType: "individual" | "school_admin" }) => Promise<{ email: string; verificationEmailStatus: string }>;
+  signUp: (input: {
+    name: string;
+    email: string;
+    password: string;
+    accountCategory: AccountCategory;
+    organization?: {
+      organizationName: string;
+      organizationEmail: string;
+      organizationType: string;
+      location: string;
+      website: string;
+      contactPhone: string;
+      sizeCount: number;
+      staffCount?: number;
+      intendedLearners: number;
+    };
+  }) => Promise<{ email: string; verificationEmailStatus: string }>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
   verifyEmail: (token: string) => Promise<void>;
@@ -95,7 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(result.profile);
   }, []);
 
-  const signUp = useCallback(async (input: { name: string; email: string; password: string; accountType: "individual" | "school_admin" }) => {
+  const signUp = useCallback(async (input: Parameters<AuthContextValue["signUp"]>[0]) => {
     const result = await postJson<{ email: string; verificationEmailStatus: string }>("/api/auth/signup", input);
     return result;
   }, []);

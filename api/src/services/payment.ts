@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { config } from "../config.js";
 
 const PAYSTACK_API = "https://api.paystack.co";
 
@@ -28,16 +29,23 @@ export interface PaystackTransaction {
 
 class PaystackProvider {
   private readonly secretKey = process.env.PAYSTACK_SECRET_KEY || "";
-  private readonly mode = (process.env.PAYSTACK_MODE || "").toLowerCase();
+  private readonly webhookSecret = process.env.PAYSTACK_WEBHOOK_SECRET || "";
+  private readonly configuredMode = (process.env.PAYSTACK_MODE || "").trim().toLowerCase();
   private readonly keyMode = this.secretKey.startsWith("sk_test_") ? "test" : this.secretKey.startsWith("sk_live_") ? "live" : "";
 
+  get mode(): "test" | "live" | null {
+    if (this.configuredMode !== this.keyMode) return null;
+    if (config.isProduction && this.configuredMode !== "live") return null;
+    if (!config.isProduction && this.configuredMode !== "test") return null;
+    return this.configuredMode === "live" || this.configuredMode === "test" ? this.configuredMode : null;
+  }
+
   get configured(): boolean {
-    // Test credentials remain safe to exercise in production-mode verification runs.
-    return this.mode === "test" && this.keyMode === "test";
+    return this.mode !== null && (!config.isProduction || this.webhookSecret.startsWith("whsec_"));
   }
 
   private async request<T>(path: string, body?: unknown): Promise<T> {
-    if (!this.configured) throw new Error("Paystack test mode is not configured.");
+    if (!this.configured) throw new Error("Paystack is not configured for this environment.");
     const response = await fetch(`${PAYSTACK_API}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { Authorization: `Bearer ${this.secretKey}`, "Content-Type": "application/json" },
@@ -89,11 +97,36 @@ class PaystackProvider {
     return this.request("/subscription/disable", { code, token });
   }
 
-  verifyWebhook(raw: Buffer, signature: string | undefined): boolean {
+  private verifyLegacyWebhook(raw: Buffer, signature: string | undefined): boolean {
     if (!this.secretKey || typeof signature !== "string" || !/^[a-f0-9]{128}$/i.test(signature)) return false;
     const expected = createHmac("sha512", this.secretKey).update(raw).digest();
     const supplied = Buffer.from(signature, "hex");
     return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+  }
+
+  verifyWebhook(raw: Buffer, signature: string | undefined, legacySignature?: string): boolean {
+    if (this.webhookSecret && typeof signature === "string") {
+      const fields = signature.split(",");
+      const timestampField = fields.find((field) => field.trim().startsWith("t="))?.trim();
+      const timestamp = timestampField?.slice(2) || "";
+      const timestampSeconds = Number(timestamp);
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      if (/^\d{1,12}$/.test(timestamp) && Number.isSafeInteger(timestampSeconds)
+        && Math.abs(nowSeconds - timestampSeconds) <= 300) {
+        const expected = createHmac("sha512", this.webhookSecret).update(timestamp).update(".").update(raw).digest();
+        const matches = fields.filter((field) => field.trim().startsWith("v1=")).some((field) => {
+          const value = field.trim().slice(3);
+          const separator = value.indexOf(":");
+          if (separator <= 0 || !value.slice(0, separator).startsWith("whk_")) return false;
+          const hex = value.slice(separator + 1);
+          if (!/^[a-f0-9]{128}$/i.test(hex)) return false;
+          const supplied = Buffer.from(hex, "hex");
+          return supplied.length === expected.length && timingSafeEqual(expected, supplied);
+        });
+        if (matches) return true;
+      }
+    }
+    return this.verifyLegacyWebhook(raw, legacySignature);
   }
 }
 

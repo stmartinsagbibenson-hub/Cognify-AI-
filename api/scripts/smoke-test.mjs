@@ -12,7 +12,8 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const tempDir = await mkdtemp(path.join(os.tmpdir(), "cognify-smoke-"));
 const dbPath = path.join(tempDir, "smoke.sqlite");
 const capturePath = path.join(tempDir, "provider-capture.json");
-const smokeSecret = "sk_test_cognify_smoke_only_do_not_use_for_payments";
+const smokeSecret = "sk_live_cognify_smoke_mock_only_do_not_use_for_payments";
+const smokeWebhookSecret = "whsec_live_cognify_smoke_mock_only";
 const keepServer = process.argv.includes("--keep-server");
 let serverProcess;
 let stdout = "";
@@ -84,10 +85,10 @@ async function waitForHealth(origin, candidate = serverProcess) {
   throw new Error("API did not become healthy within 12 seconds (" + lastResult + ").");
 }
 
-async function signupAndVerify(origin, email, name, accountType = "individual") {
+async function signupAndVerify(origin, email, name, signupDetails = {}) {
   const signup = await call(origin, "/api/auth/signup", {
     method: "POST",
-    body: { email, name, password: "smoke-password-123", level: "simple", accountType },
+    body: { email, name, password: "smoke-password-123", level: "simple", ...signupDetails },
   });
   assert(signup.response.status === 201 && signup.json.verificationEmailStatus === "sent", "Signup did not queue a verification email.");
   const capture = await readCapture();
@@ -183,10 +184,11 @@ async function login(origin, email, password) {
 
 async function signedWebhook(origin, payload) {
   const raw = JSON.stringify(payload);
-  const signature = createHmac("sha512", smokeSecret).update(raw).digest("hex");
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = createHmac("sha512", smokeWebhookSecret).update(timestamp + ".").update(raw).digest("hex");
   return fetch(origin + "/api/paystack/webhook", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-paystack-signature": signature },
+    headers: { "Content-Type": "application/json", "Paystack-Signature": "t=" + timestamp + ",v1=whk_cognify_smoke:" + signature },
     body: raw,
   });
 }
@@ -202,6 +204,7 @@ function localDateKey() {
 async function run() {
   const port = keepServer ? 3000 : await unusedPort();
   const origin = "http://127.0.0.1:" + port;
+  let capture;
   const productionEnv = {
     PATH: process.env.PATH || "",
     SystemRoot: process.env.SystemRoot || "",
@@ -226,11 +229,12 @@ async function run() {
     EMAIL_FROM: "Cognify <hello@cognify.invalid>",
     DEV_LOG_AUTH_LINKS: "true",
     PAYMENT_PROVIDER: "paystack",
-    PAYSTACK_MODE: "test",
+    PAYSTACK_MODE: "live",
     PAYSTACK_SECRET_KEY: smokeSecret,
+    PAYSTACK_WEBHOOK_SECRET: smokeWebhookSecret,
     PAYSTACK_PLAN_CODE: "",
     PAYSTACK_PREMIUM_PLUS_PLAN_CODE: "",
-    ADMIN_EMAIL: "smoke-admin@example.com",
+    ADMIN_EMAIL: " Smoke-Admin@Example.com ",
     ADMIN_ACCESS_KEY: "cognify-smoke-admin-key-0123456789abcdef",
     FREE_USAGE_LIMIT: "15",
     PREMIUM_PRICE_NGN: "3200",
@@ -259,6 +263,38 @@ async function run() {
     && (invalidProduction.stdout + invalidProduction.stderr).includes("Cognify API startup configuration is invalid")
     && !existsSync(guardedDatabasePath), "Invalid production config was not rejected before SQLite opened.");
   console.log("PASS production config validation fails before opening SQLite.");
+
+  const testPaymentPort = await unusedPort();
+  const testPaymentOrigin = "http://127.0.0.1:" + testPaymentPort;
+  const testPaymentServer = spawn(process.execPath, ["dist/server.js"], {
+    cwd: ROOT,
+    env: {
+      ...productionEnv,
+      PORT: String(testPaymentPort),
+      HOST: "0.0.0.0",
+      APP_URL: "https://127.0.0.1:" + testPaymentPort,
+      DATABASE_PATH: path.join(tempDir, "test-payments-disabled.sqlite"),
+      PAYSTACK_MODE: "test",
+      PAYSTACK_SECRET_KEY: smokeSecret.replace("sk_live_", "sk_test_"),
+      PAYSTACK_WEBHOOK_SECRET: "",
+    },
+    stdio: "ignore",
+  });
+  try {
+    await waitForHealth(testPaymentOrigin, testPaymentServer);
+    const testPaymentPricingResponse = await fetch(testPaymentOrigin + "/api/billing/pricing");
+    const testPaymentPricing = await testPaymentPricingResponse.json();
+    assert(testPaymentPricingResponse.ok && testPaymentPricing.paymentConfigured === false,
+      "Production exposed Paystack checkout with test credentials.");
+    console.log("PASS production keeps the API online and disables test-mode Paystack.");
+  } finally {
+    if (testPaymentServer.exitCode === null) {
+      await new Promise((resolve) => {
+        testPaymentServer.once("close", resolve);
+        testPaymentServer.kill("SIGTERM");
+      });
+    }
+  }
 
   await developmentAuthLinkSmoke();
 
@@ -303,7 +339,58 @@ async function run() {
 
   await signupAndVerify(origin, "smoke-admin@example.com", "Smoke Admin");
   const admin = await login(origin, "smoke-admin@example.com", "smoke-password-123");
+  assert(admin.profile.accountCategory === "individual" && admin.profile.billing.isAdmin,
+    "Personal registration or trimmed/case-normalized configured admin email was not recognized.");
+  const nonAdmin = await call(origin, "/api/admin/overview", { cookie: admin.cookie });
+  assert(nonAdmin.response.status === 403, "Configured admin account accessed protected data before unlocking.");
+  await signupAndVerify(origin, "smoke-business@example.com", "Smoke Business Lead", {
+    accountCategory: "business",
+    organization: {
+      organizationName: "Smoke Learning Group",
+      organizationEmail: "smoke-business@example.com",
+      organizationType: "Training provider",
+      location: "Lagos",
+      website: "https://example.org",
+      contactPhone: "+234 801 234 5678",
+      sizeCount: 25,
+      intendedLearners: 50,
+    },
+  });
+  const business = await login(origin, "smoke-business@example.com", "smoke-password-123");
+  assert(business.profile.accountCategory === "business" && business.profile.accountType === "individual"
+    && business.profile.organization?.name === "Smoke Learning Group"
+    && business.profile.organization?.intendedLearners === 50,
+  "Business registration did not preserve its account category and organization profile.");
+  const mismatchCheckout = await call(origin, "/api/billing/checkout", {
+    method: "POST", cookie: business.cookie, body: {},
+  });
+  capture = await readCapture();
+  capture.amountMismatchReferences = [mismatchCheckout.json.reference];
+  await writeFile(capturePath, JSON.stringify(capture));
+  const mismatchStatus = await call(origin, "/api/billing/checkout-status?reference=" + encodeURIComponent(mismatchCheckout.json.reference), {
+    cookie: business.cookie,
+  });
+  assert(mismatchCheckout.response.status === 200 && mismatchStatus.json.status === "review_required"
+    && mismatchStatus.json.billing?.plan === "free", "An amount-mismatched transaction granted Premium.");
+  const failedCheckout = await call(origin, "/api/billing/checkout", {
+    method: "POST", cookie: business.cookie, body: {},
+  });
+  capture = await readCapture();
+  capture.failedReferences = [failedCheckout.json.reference];
+  await writeFile(capturePath, JSON.stringify(capture));
+  const failedStatus = await call(origin, "/api/billing/checkout-status?reference=" + encodeURIComponent(failedCheckout.json.reference), {
+    cookie: business.cookie,
+  });
+  assert(failedCheckout.response.status === 200 && failedStatus.json.status === "failed"
+    && failedStatus.json.billing?.plan === "free", "A failed transaction granted Premium.");
+  console.log("PASS business checkout rejects failed and amount-mismatched transactions.");
   await signupAndVerify(origin, "smoke-reset@example.com", "Smoke Reset");
+  const resetAccount = await login(origin, "smoke-reset@example.com", "smoke-password-123");
+  assert(!resetAccount.profile.billing.isAdmin, "A non-admin personal account was granted admin status.");
+  const wrongEmailUnlock = await call(origin, "/api/admin/unlock", {
+    method: "POST", cookie: resetAccount.cookie, body: { key: productionEnv.ADMIN_ACCESS_KEY },
+  });
+  assert(wrongEmailUnlock.response.status === 403, "A non-admin email unlocked the admin panel with the correct key.");
   const resetRequest = await call(origin, "/api/auth/request-password-reset", {
     method: "POST", body: { email: "smoke-reset@example.com" },
   });
@@ -369,7 +456,7 @@ async function run() {
   console.log("PASS login, profile, overview, settings data, AI tutor, practice, flashcards, and planner APIs.");
 
   const checkout = await call(origin, "/api/billing/checkout", { method: "POST", cookie: admin.cookie, body: {} });
-  let capture = await readCapture();
+  capture = await readCapture();
   assert(checkout.response.status === 200 && checkout.json.reference && capture.planCreated
     && capture.planCodeUsed === "PLN_SMOKE_TEST", "Paystack test checkout did not initialize a test plan.");
   const webhookPayload = { event: "charge.success", data: {
@@ -394,7 +481,7 @@ async function run() {
     body: JSON.stringify(webhookPayload),
   });
   assert(duplicate.status === 200 && invalidSignature.status === 401, "Webhook deduplication or signature validation failed.");
-  console.log("PASS Paystack test checkout, raw-body signature validation, and idempotent webhook processing.");
+  console.log("PASS mocked Paystack live-mode checkout, signed webhook validation, and idempotent processing.");
 
   const deniedUnlock = await call(origin, "/api/admin/unlock", { method: "POST", cookie: admin.cookie, body: { key: "wrong-key" } });
   assert(deniedUnlock.response.status === 403, "Admin accepted an incorrect unlock key.");
@@ -407,8 +494,25 @@ async function run() {
   assert(unlocked.response.status === 200 && adminGrant && unlocked.response.headers.get("set-cookie")?.includes("HttpOnly")
     && adminOverview.response.status === 200, "Admin unlock and control-room access failed.");
 
-  await signupAndVerify(origin, "smoke-school-admin@example.com", "Smoke School Admin", "school_admin");
+  await signupAndVerify(origin, "smoke-school-admin@example.com", "Smoke School Admin", {
+    accountCategory: "school",
+    organization: {
+      organizationName: "Cognify Smoke Academy",
+      organizationEmail: "office@smoke-academy.example",
+      organizationType: "Secondary",
+      location: "Lagos",
+      website: "",
+      contactPhone: "+234 801 234 5678",
+      sizeCount: 600,
+      staffCount: 42,
+      intendedLearners: 120,
+    },
+  });
   const schoolAdmin = await login(origin, "smoke-school-admin@example.com", "smoke-password-123");
+  assert(schoolAdmin.profile.accountCategory === "school" && schoolAdmin.profile.accountType === "school_admin"
+    && schoolAdmin.profile.organization?.name === "Cognify Smoke Academy"
+    && schoolAdmin.profile.organization?.staffCount === 42,
+  "School registration did not preserve the administrator relationship and school profile.");
   const unauthenticatedSchool = await call(origin, "/api/schools/workspace", { method: "POST", body: { schoolName: "No Session Academy" } });
   assert(unauthenticatedSchool.response.status === 401, "Unauthenticated school creation did not return 401.");
   const schoolCreate = await call(origin, "/api/schools/workspace", {

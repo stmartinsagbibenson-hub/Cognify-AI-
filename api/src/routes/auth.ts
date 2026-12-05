@@ -12,6 +12,26 @@ const scrypt = promisify(scryptCallback);
 const credentialsSchema = z.object({ email: z.string(), password: z.string() });
 const emailOnlySchema = z.object({ email: z.string() });
 const tokenSchema = z.object({ token: z.string() });
+const signupSchema = z.object({
+  email: z.string(),
+  password: z.string(),
+  name: z.string(),
+  accountCategory: z.enum(["individual", "business", "school"]).optional(),
+  // Keep accepting the legacy field while older clients complete their rollout.
+  accountType: z.enum(["individual", "school_admin"]).optional(),
+  level: z.string().optional(),
+  organization: z.object({
+    organizationName: z.string().optional(),
+    organizationEmail: z.string().optional(),
+    organizationType: z.string().optional(),
+    location: z.string().optional(),
+    website: z.string().optional(),
+    contactPhone: z.string().optional(),
+    sizeCount: z.number().int().min(0).max(10_000_000).optional(),
+    staffCount: z.number().int().min(0).max(10_000_000).optional(),
+    intendedLearners: z.number().int().min(0).max(10_000_000).optional(),
+  }).optional(),
+});
 const MAX_BODY_BYTES = 65_536;
 
 function setRateLimit(max = 20) {
@@ -72,16 +92,64 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
   }));
 
   app.post("/api/auth/signup", { bodyLimit: MAX_BODY_BYTES, config: { rateLimit: setRateLimit() } }, async (request, reply) => {
-    const parsed = z.object({ email: z.string(), password: z.string(), name: z.string(), accountType: z.enum(["individual", "school_admin"]).optional(), level: z.string().optional() }).safeParse(request.body);
+    const parsed = signupSchema.safeParse(request.body);
     if (!parsed.success) return badRequest(reply, "Enter your name, email, and password to create an account.");
     const email = parsed.data.email.trim().toLowerCase();
     const password = parsed.data.password;
     const name = parsed.data.name.trim();
-    const accountType = parsed.data.accountType || "individual";
+    const accountCategory = parsed.data.accountCategory || (parsed.data.accountType === "school_admin" ? "school" : "individual");
+    const accountType = accountCategory === "school" ? "school_admin" : "individual";
     if (!isValidEmailAddress(email) || password.length < 10 || password.length > 128) {
       return badRequest(reply, "Enter a valid email and a password between 10 and 128 characters.");
     }
     if (!name || name.length > 40) return badRequest(reply, "Enter a name that is 1 to 40 characters long.");
+    const organization = parsed.data.organization;
+    let cleanOrganization: {
+      organizationName: string; organizationEmail: string; organizationType: string;
+      location: string | null; website: string | null; contactPhone: string;
+      sizeCount: number | null; staffCount: number | null; intendedLearners: number | null;
+    } | null = null;
+    const legacySchoolSignup = !parsed.data.accountCategory && parsed.data.accountType === "school_admin";
+    if (accountCategory !== "individual" && !legacySchoolSignup) {
+      const organizationName = organization?.organizationName?.trim() || "";
+      const organizationEmail = organization?.organizationEmail?.trim().toLowerCase() || "";
+      const organizationType = organization?.organizationType?.trim() || "";
+      const location = organization?.location?.trim() || "";
+      const website = organization?.website?.trim() || "";
+      const contactPhone = organization?.contactPhone?.trim() || "";
+      const validPhone = /^\+?[0-9\s().-]{7,24}$/.test(contactPhone);
+      let validWebsite = true;
+      if (website) {
+        try {
+          const parsedWebsite = new URL(website);
+          validWebsite = ["http:", "https:"].includes(parsedWebsite.protocol);
+        } catch { validWebsite = false; }
+      }
+      const countsValid = accountCategory === "business"
+        ? Number.isInteger(organization?.sizeCount) && Number(organization?.sizeCount) >= 1
+          && Number.isInteger(organization?.intendedLearners) && Number(organization?.intendedLearners) >= 1
+        : Number.isInteger(organization?.sizeCount) && Number(organization?.sizeCount) >= 1
+          && Number.isInteger(organization?.staffCount) && Number(organization?.staffCount) >= 1
+          && Number.isInteger(organization?.intendedLearners) && Number(organization?.intendedLearners) >= 1;
+      const schoolTypeValid = accountCategory !== "school"
+        || ["Primary", "Secondary", "Tertiary", "Other"].includes(organizationType);
+      if (organizationName.length < 2 || organizationName.length > 120
+        || !isValidEmailAddress(organizationEmail) || !organizationType || organizationType.length > 80
+        || (accountCategory === "school" && (location.length < 2 || location.length > 180))
+        || (accountCategory === "business" && location.length > 180)
+        || !validPhone || !validWebsite || !countsValid || !schoolTypeValid) {
+        return badRequest(reply, accountCategory === "school"
+          ? "Enter valid school details, a school administrator contact, and student, staff, and intended-account counts."
+          : "Enter valid business details, a contact number, employee count, and intended learner count.");
+      }
+      cleanOrganization = {
+        organizationName, organizationEmail, organizationType,
+        location: location || null, website: website || null, contactPhone,
+        sizeCount: organization?.sizeCount ?? null,
+        staffCount: accountCategory === "school" ? organization?.staffCount ?? null : null,
+        intendedLearners: organization?.intendedLearners ?? null,
+      };
+    }
     if (getUserByEmail(email)) return reply.code(409).send({ error: "That email already has an account. Sign in instead." });
     if (!emailService.configured && !config.logAuthLinks) return reply.code(503).send({ error: "Email verification is not configured yet. Please try again later." });
 
@@ -93,6 +161,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     const verificationToken = randomBytes(32).toString("hex");
     const userId = randomUUID();
     try {
+      db.exec("BEGIN IMMEDIATE");
       db.prepare(`INSERT INTO users(id,name,email,email_verified,email_verification_token_hash,
         email_verification_expires_at,email_verification_sent_at,level,account_type,salt,password_hash,
         created_at,usage_period_started_at,usage_reset_at)
@@ -112,8 +181,19 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
           createdAt,
           new Date(now.getTime() + config.freePeriodMs).toISOString(),
         );
+      db.prepare("UPDATE users SET account_category=? WHERE id=?").run(accountCategory, userId);
+      if (cleanOrganization) {
+        db.prepare("INSERT INTO organization_profiles(user_id,account_category,organization_name,organization_email,organization_type,location,website,contact_phone,size_count,staff_count,intended_learners,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+          .run(userId, accountCategory, cleanOrganization.organizationName, cleanOrganization.organizationEmail,
+            cleanOrganization.organizationType, cleanOrganization.location, cleanOrganization.website,
+            cleanOrganization.contactPhone, cleanOrganization.sizeCount, cleanOrganization.staffCount,
+            cleanOrganization.intendedLearners, createdAt, createdAt);
+      }
+      db.exec("COMMIT");
     } catch {
-      return reply.code(409).send({ error: "That email already has an account. Sign in instead." });
+      try { db.exec("ROLLBACK"); } catch { /* The transaction may already be closed. */ }
+      if (getUserByEmail(email)) return reply.code(409).send({ error: "That email already has an account. Sign in instead." });
+      return reply.code(500).send({ error: "Your account couldn't be saved. Please try again." });
     }
     const user = getUserById(userId);
     if (!user) return reply.code(500).send({ error: "Your account couldn't be saved. Please try again." });
