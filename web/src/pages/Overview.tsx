@@ -138,8 +138,8 @@ export function Overview() {
             <div className="hero-copy">
               <span className="hero-icon"><BookOpen size={20} /></span>
               <p className="eyebrow">Your learning, your pace</p>
-              <h2>Build your JAMB confidence.</h2>
-              <p>Pick a subject and practise one question at a time. You can come back to any topic whenever you need.</p>
+              <h2>Study with Confidence. Succeed with Cognify.</h2>
+              <p>Pick a subject and practice one question at a time. You can come back to any topic whenever you need.</p>
               <div className="overview-actions">
                 <NavLink className="button-primary overview-primary-action" to="/subjects">Choose a subject <ArrowRight size={16} /></NavLink>
                 <button type="button" className="button-secondary overview-tutor-action" onClick={() => openTutor()}>
