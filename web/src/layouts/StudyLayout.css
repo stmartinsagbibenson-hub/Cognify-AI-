@@ -918,28 +918,14 @@
   background: color-mix(in srgb, var(--glass-fill) 75%, var(--accent-soft));
 }
 
-.google-provider-link {
-  display: inline-flex;
-  width: min(100%, 200px);
-  justify-self: center;
+.google-signin-host {
+  display: flex;
+  width: min(100%, 400px);
+  min-height: 40px;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
-  text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.google-provider-link:focus-visible {
-  outline: 2px solid #1a73e8;
-  outline-offset: 2px;
-}
-
-.google-provider-asset {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  height: auto;
-  flex: 0 1 auto;
+  justify-self: center;
+  overflow: hidden;
 }
 
 .auth-registration-card { width: min(100%, 560px); }

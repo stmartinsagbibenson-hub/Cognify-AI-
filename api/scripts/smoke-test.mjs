@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
-import { createHmac } from "node:crypto";
+import { createHmac, createSign, generateKeyPairSync } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -14,6 +14,13 @@ const dbPath = path.join(tempDir, "smoke.sqlite");
 const capturePath = path.join(tempDir, "provider-capture.json");
 const smokeSecret = "sk_live_cognify_smoke_mock_only_do_not_use_for_payments";
 const smokeWebhookSecret = "whsec_live_cognify_smoke_mock_only";
+const smokeGoogleKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const smokeGoogleJwk = smokeGoogleKeys.publicKey.export({ format: "jwk" });
+smokeGoogleJwk.kid = "cognify-smoke-key";
+smokeGoogleJwk.alg = "RS256";
+smokeGoogleJwk.use = "sig";
+const smokeGoogleJwkBase64 = Buffer.from(JSON.stringify(smokeGoogleJwk)).toString("base64");
+const smokeGooglePrivateKeyBase64 = Buffer.from(smokeGoogleKeys.privateKey.export({ type: "pkcs8", format: "pem" })).toString("base64");
 const keepServer = process.argv.includes("--keep-server");
 let serverProcess;
 let stdout = "";
@@ -49,14 +56,14 @@ async function readCapture() {
   catch { return { emails: [], nonce: "" }; }
 }
 
-async function call(origin, route, { method = "GET", cookie = "", body, headers = {} } = {}) {
+async function call(origin, route, { method = "GET", cookie = "", body, headers = {}, redirect } = {}) {
   const requestHeaders = {
     Origin: origin.replace(/^http:/, "https:"),
     "X-Forwarded-Proto": "https",
     ...headers,
   };
   if (cookie) requestHeaders.Cookie = cookie;
-  const options = { method, headers: requestHeaders, signal: AbortSignal.timeout(10_000) };
+  const options = { method, headers: requestHeaders, signal: AbortSignal.timeout(10_000), ...(redirect ? { redirect } : {}) };
   if (body !== undefined) {
     requestHeaders["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
@@ -66,6 +73,26 @@ async function call(origin, route, { method = "GET", cookie = "", body, headers 
   let json = {};
   try { json = text ? JSON.parse(text) : {}; } catch {}
   return { response, json, text };
+}
+
+function signedGoogleIdToken(nonce) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT", kid: smokeGoogleJwk.kid })).toString("base64url");
+  const claims = Buffer.from(JSON.stringify({
+    iss: "https://accounts.google.com",
+    aud: "smoke-google-client",
+    sub: "cognify-smoke-google-user",
+    email: "google-smoke@example.com",
+    email_verified: true,
+    name: "Google Smoke Student",
+    nonce,
+    iat: now,
+    exp: now + 600,
+  })).toString("base64url");
+  const message = header + "." + claims;
+  const signer = createSign("RSA-SHA256");
+  signer.update(message);
+  return message + "." + signer.sign(smokeGoogleKeys.privateKey).toString("base64url");
 }
 
 async function waitForHealth(origin, candidate = serverProcess) {
@@ -222,6 +249,8 @@ async function run() {
     DATABASE_PATH: dbPath,
     GOOGLE_CLIENT_ID: "smoke-google-client",
     GOOGLE_CLIENT_SECRET: "smoke-google-secret",
+    SMOKE_GOOGLE_JWK_B64: smokeGoogleJwkBase64,
+    SMOKE_GOOGLE_PRIVATE_KEY_B64: smokeGooglePrivateKeyBase64,
     GROQ_API_KEY: "smoke-groq-key",
     GROQ_MODEL: "smoke-model",
     EMAIL_PROVIDER: "resend",
@@ -336,6 +365,47 @@ async function run() {
   assert(providers.json.google && !providers.json.apple && emptySession.json.profile === null, "Production sign-in providers or anonymous session response was incorrect.");
   assert(pricing.response.status === 200 && pricing.json.freeUsageLimit === 15
     && pricing.json.premiumPriceNgn === 3200 && Array.isArray(pricing.json.freeFeatures), "Pricing API did not return configured plan details.");
+
+  const oauthStart = await call(origin, "/auth/google/start", { redirect: "manual" });
+  const oauthCookie = cookiePair(oauthStart.response, "cognify_google_oauth");
+  const oauthLocation = new URL(oauthStart.response.headers.get("location"));
+  const oauthPayload = JSON.parse(Buffer.from(oauthCookie.slice(oauthCookie.indexOf("=") + 1), "base64url").toString("utf8"));
+  const oauthCapture = await readCapture();
+  oauthCapture.nonce = oauthPayload.nonce;
+  await writeFile(capturePath, JSON.stringify(oauthCapture));
+  const oauthCallback = await call(origin, `/auth/google/callback?code=smoke-code&state=${encodeURIComponent(oauthLocation.searchParams.get("state"))}`, {
+    cookie: oauthCookie,
+    redirect: "manual",
+  });
+  const legacyGoogleSession = cookiePair(oauthCallback.response, "cognify_session");
+  const legacyGoogleProfile = await call(origin, "/api/auth/session", { cookie: legacyGoogleSession });
+  assert(oauthStart.response.status === 303 && oauthStart.response.headers.get("location")?.startsWith("https://accounts.google.com/")
+    && oauthCallback.response.status === 303 && oauthCallback.response.headers.get("location") === "/"
+    && legacyGoogleSession && legacyGoogleProfile.json.profile?.email === "google-smoke@example.com",
+  "Existing Google OAuth code redirect or session flow changed.");
+  console.log("PASS existing Google OAuth code redirect, account creation, and session flow.");
+
+  const gisConfig = await call(origin, "/api/auth/google/gis-config");
+  const gisCookie = cookiePair(gisConfig.response, "cognify_google_gis");
+  const gisCredential = signedGoogleIdToken(gisConfig.json.nonce);
+  const gisCallback = await call(origin, "/api/auth/google/gis-callback", {
+    method: "POST",
+    cookie: gisCookie,
+    body: { credential: gisCredential, nonce: gisConfig.json.nonce },
+  });
+  const gisSession = cookiePair(gisCallback.response, "cognify_session");
+  const gisProfile = await call(origin, "/api/auth/session", { cookie: gisSession });
+  const gisReplay = await call(origin, "/api/auth/google/gis-callback", {
+    method: "POST",
+    cookie: gisCookie,
+    body: { credential: gisCredential, nonce: gisConfig.json.nonce },
+  });
+  assert(gisConfig.response.ok && gisCookie && gisCallback.response.status === 200
+    && gisCallback.json.redirect === "/" && gisSession
+    && gisProfile.json.profile?.email === "google-smoke@example.com"
+    && gisReplay.response.status === 401,
+  "GIS credential verification, session creation, redirect target, or one-time nonce protection failed.");
+  console.log("PASS GIS button credential verification, existing account/session handling, redirect, and nonce replay rejection.");
 
   await signupAndVerify(origin, "smoke-admin@example.com", "Smoke Admin");
   const admin = await login(origin, "smoke-admin@example.com", "smoke-password-123");

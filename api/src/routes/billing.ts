@@ -34,12 +34,22 @@ function pricingInfo() {
 }
 
 function ensurePaystackPlan(): Promise<string> {
+  const configuredCode = process.env.PAYSTACK_PLAN_CODE?.trim() || "";
   const stored = getSetting("paystack_plan_code") || "";
-  if (stored && paymentProvider.mode && getSetting("paystack_plan_mode") === paymentProvider.mode) return Promise.resolve(stored);
+  if (!configuredCode && stored && paymentProvider.mode && getSetting("paystack_plan_mode") === paymentProvider.mode) return Promise.resolve(stored);
   if (!paymentProvider.configured) return Promise.reject(new Error("Paystack is not configured for this environment."));
   if (!planPromise) {
     planPromise = (async () => {
       const amount = premiumPriceMinor();
+      if (configuredCode) {
+        const plan = await paymentProvider.getPlan(configuredCode);
+        if (!plan.plan_code || Number(plan.amount) !== amount || plan.currency !== "NGN") {
+          throw new Error("The configured Paystack plan does not match Cognify’s current NGN price.");
+        }
+        setSetting("paystack_plan_code", plan.plan_code);
+        setSetting("paystack_plan_mode", paymentProvider.mode || "");
+        return plan.plan_code;
+      }
       const plan = await paymentProvider.createMonthlyPlan(amount);
       if (!plan.plan_code || Number(plan.amount) !== amount || plan.currency !== "NGN") throw new Error("Paystack returned a plan that does not match Cognify’s current NGN price.");
       setSetting("paystack_plan_code", plan.plan_code);
@@ -69,7 +79,7 @@ function subscriptionCode(data: Record<string, unknown>): string | null {
 export function applyVerifiedPayment(reference: string, verified: PaystackTransaction, eventData: Record<string, unknown> = {}): void {
   if (verified.status !== "success" || verified.reference !== reference) throw new Error("Paystack did not verify a successful transaction.");
   const payment = db.prepare("SELECT * FROM payments WHERE provider_reference=? AND provider='paystack'").get(reference) as {
-    id: string; user_id: string; subscription_id: string | null; amount_minor: number; currency: string; status: string;
+    id: string; user_id: string; subscription_id: string | null; amount_minor: number; currency: string; status: string; created_at: string;
   } | undefined;
   let code = subscriptionCode(eventData) || verified.subscription?.subscription_code || null;
   let subscription = code
@@ -388,7 +398,7 @@ export const billingRoutes = async (app: FastifyInstance): Promise<void> => {
     const reference = typeof request.query === "object" && request.query && "reference" in request.query ? (request.query as { reference?: unknown }).reference : undefined;
     if (typeof reference !== "string" || !referencePattern.test(reference)) return reply.code(400).send({ error: "A valid payment reference is required." });
     const payment = db.prepare("SELECT * FROM payments WHERE provider_reference=? AND user_id=?").get(reference, user.id) as {
-      id: string; amount_minor: number; currency: string; status: string;
+      id: string; amount_minor: number; currency: string; status: string; created_at: string;
     } | undefined;
     if (!payment) {
       const schoolPayment = db.prepare(`SELECT sp.id,sp.status,sp.verification_status AS verificationStatus
@@ -406,7 +416,23 @@ export const billingRoutes = async (app: FastifyInstance): Promise<void> => {
       try {
         const verified = await paymentProvider.verifyTransaction(reference);
         const matches = verified.reference === reference && Number(verified.amount) === payment.amount_minor && verified.currency === payment.currency;
-        if (verified.status === "success" && matches) applyVerifiedPayment(reference, verified);
+        if (verified.status === "success" && matches) {
+          let activation = verified;
+          if (!verified.subscription?.subscription_code && verified.customer?.id !== undefined) {
+            const planCode = getSetting("paystack_plan_code") || process.env.PAYSTACK_PLAN_CODE?.trim() || "";
+            if (planCode) {
+              const subscriptions = await paymentProvider.listSubscriptions(verified.customer.id);
+              const createdAfterPayment = Date.parse(payment.created_at) - 10 * 60_000;
+              const subscription = subscriptions
+                .filter((item) => item.subscription_code && item.plan?.plan_code === planCode
+                  && ["active", "non-renewing", "attention"].includes((item.status || "").toLowerCase())
+                  && Date.parse(item.createdAt || "") >= createdAfterPayment)
+                .sort((left, right) => Date.parse(right.createdAt || "") - Date.parse(left.createdAt || ""))[0];
+              if (subscription) activation = { ...verified, subscription };
+            }
+          }
+          applyVerifiedPayment(reference, activation);
+        }
         else if (verified.status === "failed" || verified.status === "abandoned") {
           db.prepare("UPDATE payments SET status='failed',verification_status=?,updated_at=? WHERE id=? AND status='pending'")
             .run(verified.status, new Date().toISOString(), payment.id);

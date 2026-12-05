@@ -51,8 +51,8 @@ const emailMissingMessage = emailProvider === "resend"
   : `"${emailProvider}" is not supported by this API email adapter; no email will be sent`;
 check("Email delivery", emailConfigured, emailReadyMessage, emailMissingMessage);
 
-check("Google sign-in", Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()),
-  "OAuth client credentials are present", "set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET");
+check("Google sign-in", Boolean(process.env.GOOGLE_CLIENT_ID?.trim()),
+  "Google Identity Services client ID is present", "set GOOGLE_CLIENT_ID; GOOGLE_CLIENT_SECRET is only needed by the legacy code-flow endpoint");
 const appleValues = [process.env.APPLE_CLIENT_ID, process.env.APPLE_TEAM_ID, process.env.APPLE_KEY_ID, process.env.APPLE_PRIVATE_KEY];
 const appleConfigured = appleValues.every((value) => Boolean(value?.trim()));
 const applePartiallyConfigured = appleValues.some((value) => Boolean(value?.trim()));
@@ -102,10 +102,10 @@ check("Secure cookies", !cookiesNeedSecure || process.env.COOKIE_SECURE === "tru
 const paymentKey = process.env.PAYSTACK_SECRET_KEY || "";
 const keyMode = paymentKey.startsWith("sk_test_") ? "test" : paymentKey.startsWith("sk_live_") ? "live" : "";
 const configuredMode = (process.env.PAYSTACK_MODE || "").toLowerCase();
-const expectedMode = "test";
+const expectedMode = production ? "live" : "test";
 const paymentReady = Boolean(keyMode && configuredMode === keyMode && configuredMode === expectedMode);
-check("Paystack mode", paymentReady, `${configuredMode} mode matches the key prefix and test-only adapter`,
-  "configure PAYSTACK_MODE=test with a matching test-key prefix; this API supports test mode only");
+check("Paystack mode", paymentReady, `${configuredMode} mode matches the key prefix for this environment`,
+  `configure PAYSTACK_MODE=${expectedMode} with a matching ${expectedMode}-key prefix`);
 
 console.log("\nAPI configuration checks (credential values are never printed)");
 let missing = 0;

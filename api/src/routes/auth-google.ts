@@ -9,15 +9,47 @@ type SigningJwk = Record<string, unknown> & { kid?: string; kty?: string };
 
 const GOOGLE = "https://accounts.google.com";
 const COOKIE = "cognify_google_oauth";
+const GIS_COOKIE = "cognify_google_gis";
 const MAX_AGE_SECONDS = 600;
 let keyCache: { keys: SigningJwk[]; expiresAt: number } = { keys: [], expiresAt: 0 };
 
-function googleConfigured(): boolean {
+function googleIdentityConfigured(): boolean {
+  return Boolean(process.env.GOOGLE_CLIENT_ID?.trim());
+}
+
+function googleOAuthConfigured(): boolean {
   return Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim());
 }
 
 function callbackUrl(): string {
   return new URL("/auth/google/callback", config.publicAppOrigin).toString();
+}
+
+function validNonce(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{40,60}$/.test(value);
+}
+
+function constantTimeStringEqual(leftValue: unknown, rightValue: unknown): boolean {
+  if (typeof leftValue !== "string" || typeof rightValue !== "string") return false;
+  const left = Buffer.from(leftValue);
+  const right = Buffer.from(rightValue);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+function nonceHash(nonce: string): string {
+  return createHash("sha256").update(nonce).digest("hex");
+}
+
+function readGisCookie(value: string | undefined): { nonce: string; createdAt: number } | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as { nonce?: unknown; createdAt?: unknown };
+    return validNonce(parsed.nonce) && typeof parsed.createdAt === "number"
+      ? { nonce: parsed.nonce, createdAt: parsed.createdAt }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function authCookie(request: FastifyRequest, maxAge = MAX_AGE_SECONDS) {
@@ -142,8 +174,66 @@ function findOrCreateGoogleUser(claims: Record<string, unknown>) {
 }
 
 export const googleAuthRoutes: FastifyPluginAsync = async (app) => {
+  app.get("/api/auth/google/gis-config", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    if (!googleIdentityConfigured()) return reply.code(503).send({ error: "Google sign-in is not configured." });
+
+    const now = Date.now();
+    db.prepare("DELETE FROM google_gis_nonces WHERE expires_at<=?").run(now);
+    const current = readGisCookie(request.cookies?.[GIS_COOKIE]);
+    if (current && now - current.createdAt <= MAX_AGE_SECONDS * 1000
+      && db.prepare("SELECT 1 FROM google_gis_nonces WHERE nonce_hash=? AND expires_at>? LIMIT 1")
+        .get(nonceHash(current.nonce), now)) {
+      return reply.send({ clientId: process.env.GOOGLE_CLIENT_ID?.trim() || "", nonce: current.nonce });
+    }
+
+    const nonce = randomBytes(32).toString("base64url");
+    const createdAt = Date.now();
+    const payload = Buffer.from(JSON.stringify({ nonce, createdAt })).toString("base64url");
+    db.prepare("INSERT INTO google_gis_nonces(nonce_hash,expires_at) VALUES(?,?)")
+      .run(nonceHash(nonce), createdAt + MAX_AGE_SECONDS * 1000);
+    reply.setCookie(GIS_COOKIE, payload, authCookie(request));
+    return reply.send({ clientId: process.env.GOOGLE_CLIENT_ID?.trim() || "", nonce });
+  });
+
+  app.post("/api/auth/google/gis-callback", { config: { rateLimit: { max: 20, timeWindow: 15 * 60 * 1000 } } }, async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const clear = () => reply.clearCookie(GIS_COOKIE, authCookie(request, 0));
+    const fail = (status = 401) => {
+      clear();
+      return reply.code(status).send({ error: "That sign-in did not finish. Please try again." });
+    };
+    if (!googleIdentityConfigured()) return fail(503);
+
+    const body = request.body && typeof request.body === "object" ? request.body as Record<string, unknown> : {};
+    const nonce = body.nonce;
+    const credential = body.credential;
+    const cookie = readGisCookie(request.cookies?.[GIS_COOKIE]);
+    const now = Date.now();
+    if (!cookie || !validNonce(nonce) || !constantTimeStringEqual(nonce, cookie.nonce)
+      || now - cookie.createdAt > MAX_AGE_SECONDS * 1000
+      || typeof credential !== "string" || credential.length > 16_384
+      || !db.prepare("SELECT 1 FROM google_gis_nonces WHERE nonce_hash=? AND expires_at>? LIMIT 1")
+        .get(nonceHash(cookie.nonce), now)) return fail();
+
+    try {
+      const claims = await verifyIdToken(credential, cookie.nonce);
+      const consumed = db.prepare("DELETE FROM google_gis_nonces WHERE nonce_hash=? AND expires_at>?")
+        .run(nonceHash(cookie.nonce), Date.now());
+      if (Number(consumed.changes) !== 1) return fail();
+      const user = findOrCreateGoogleUser(claims);
+      if (!user) throw new Error("Could not load Google account");
+      clear();
+      createSession(request, reply, user);
+      return reply.send({ redirect: "/" });
+    } catch (error) {
+      request.log.warn({ errorName: error instanceof Error ? error.name : "provider error" }, "Google GIS sign-in failed");
+      return fail();
+    }
+  });
+
   app.get("/auth/google/start", async (request, reply) => {
-    if (!googleConfigured()) return reply.redirect("/?google_error=not_configured", 303);
+    if (!googleOAuthConfigured()) return reply.redirect("/?google_error=not_configured", 303);
     const state = randomBytes(32).toString("base64url");
     const nonce = randomBytes(32).toString("base64url");
     const codeVerifier = randomBytes(64).toString("base64url");
@@ -170,7 +260,7 @@ export const googleAuthRoutes: FastifyPluginAsync = async (app) => {
       return reply.redirect(`/?google_error=${encodeURIComponent(code)}`, 303);
     };
     if (request.query && typeof request.query === "object" && "error" in request.query) return fail("cancelled");
-    if (!googleConfigured()) return fail("not_configured");
+    if (!googleOAuthConfigured()) return fail("not_configured");
     const query = request.query as { code?: string; state?: string };
     const cookie = request.cookies?.[COOKIE] || "";
     if (!query.code || query.code.length > 4096 || !/^[A-Za-z0-9_-]{40,60}$/.test(query.state || "") || !cookie) return fail();
