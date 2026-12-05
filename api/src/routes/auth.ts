@@ -78,7 +78,9 @@ async function sendVerification(user: UserRow, token: string, request: FastifyRe
 
 export const authRoutes: FastifyPluginAsync = async (app) => {
   app.get("/api/auth/providers", async () => ({
-    google: Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()),
+    // Google Identity Services only needs the public client ID. The legacy
+    // authorization-code endpoint still checks for a client secret itself.
+    google: Boolean(process.env.GOOGLE_CLIENT_ID?.trim()),
     apple: Boolean(process.env.APPLE_CLIENT_ID && process.env.APPLE_TEAM_ID && process.env.APPLE_KEY_ID && process.env.APPLE_PRIVATE_KEY),
     phone: (() => {
       const provider = (process.env.SMS_PROVIDER || "").toLowerCase();

@@ -84,9 +84,7 @@ function validateStartupConfig(): void {
     if (!validEmail(process.env.ADMIN_EMAIL?.trim()) || (process.env.ADMIN_ACCESS_KEY || "").length < 32) {
       issues.push("Set a valid ADMIN_EMAIL and an ADMIN_ACCESS_KEY of at least 32 characters.");
     }
-    if (!process.env.GOOGLE_CLIENT_ID?.trim() || !process.env.GOOGLE_CLIENT_SECRET?.trim()) {
-      issues.push("Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET for production sign-in.");
-    }
+    if (!process.env.GOOGLE_CLIENT_ID?.trim()) issues.push("Set GOOGLE_CLIENT_ID for production Google Identity Services sign-in.");
     if (!process.env.GROQ_API_KEY?.trim()) issues.push("Set GROQ_API_KEY before using the production learning tools.");
   }
   if (issues.length) throw new Error(`Cognify API startup configuration is invalid:\n- ${issues.join("\n- ")}`);

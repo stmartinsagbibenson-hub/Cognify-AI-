@@ -1,8 +1,13 @@
-import { createSign, generateKeyPairSync } from "node:crypto";
+import { createPrivateKey, createSign, generateKeyPairSync } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 
-const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-const jwk = publicKey.export({ format: "jwk" });
+const generatedKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const privateKey = process.env.SMOKE_GOOGLE_PRIVATE_KEY_B64
+  ? createPrivateKey(Buffer.from(process.env.SMOKE_GOOGLE_PRIVATE_KEY_B64, "base64"))
+  : generatedKeys.privateKey;
+const jwk = process.env.SMOKE_GOOGLE_JWK_B64
+  ? JSON.parse(Buffer.from(process.env.SMOKE_GOOGLE_JWK_B64, "base64").toString("utf8"))
+  : generatedKeys.publicKey.export({ format: "jwk" });
 jwk.kid = "cognify-smoke-key";
 jwk.alg = "RS256";
 jwk.use = "sig";

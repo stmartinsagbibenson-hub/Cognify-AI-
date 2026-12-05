@@ -12,6 +12,14 @@ export interface PaystackSubscription {
   next_payment_date?: string;
   expires_at?: string;
   period_end?: string;
+  createdAt?: string;
+  customer?: { id?: number | string; customer_code?: string };
+  plan?: { plan_code?: string; amount?: number | string; currency?: string };
+}
+export interface PaystackPlan {
+  plan_code?: string;
+  amount?: number | string;
+  currency?: string;
 }
 export interface PaystackTransaction {
   id?: number | string;
@@ -22,8 +30,8 @@ export interface PaystackTransaction {
   paid_at?: string;
   channel?: string;
   subscription?: PaystackSubscription;
-  customer?: { customer_code?: string; email?: string };
-  plan?: { plan_code?: string; currency?: string };
+  customer?: { id?: number | string; customer_code?: string; email?: string };
+  plan?: { plan_code?: string; amount?: number | string; currency?: string };
   metadata?: unknown;
 }
 
@@ -41,7 +49,10 @@ class PaystackProvider {
   }
 
   get configured(): boolean {
-    return this.mode !== null && (!config.isProduction || this.webhookSecret.startsWith("whsec_"));
+    // The API secret can verify Paystack's legacy X-Paystack-Signature. The
+    // separate signing secret is only required after switching to restricted
+    // API keys, which this adapter does not accept.
+    return this.mode !== null;
   }
 
   private async request<T>(path: string, body?: unknown): Promise<T> {
@@ -61,6 +72,15 @@ class PaystackProvider {
 
   createMonthlyPlan(amount: number): Promise<{ plan_code?: string; amount?: number; currency?: string }> {
     return this.request("/plan", { name: "Cognify Premium Monthly", interval: "monthly", amount, currency: "NGN", send_invoices: true });
+  }
+
+  getPlan(code: string): Promise<PaystackPlan> {
+    return this.request(`/plan/${encodeURIComponent(code)}`);
+  }
+
+  listSubscriptions(customerId: number | string): Promise<PaystackSubscription[]> {
+    const query = new URLSearchParams({ customer: String(customerId), perPage: "100" });
+    return this.request(`/subscription?${query.toString()}`);
   }
 
   createAnnualSchoolPlan(amount: number): Promise<{ plan_code?: string; amount?: number; currency?: string }> {

@@ -1,11 +1,82 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Apple, BriefcaseBusiness, CheckCircle2, GraduationCap, Mail, Phone, ShieldCheck, UserRound } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
-import { ApiError } from "../api/client";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError, apiRequest } from "../api/client";
 import { CognifyMark } from "./CognifyMark";
 import { useAuth, type AccountCategory } from "../context/AuthContext";
 
 type AuthMode = "login" | "account-type" | "signup" | "reset" | "verify" | "phone";
+
+interface GoogleIdentityConfiguration {
+  client_id: string;
+  nonce: string;
+  callback: (response: { credential?: string }) => void;
+}
+
+interface GoogleIdentityButtonOptions {
+  type: "standard";
+  theme: "outline";
+  size: "large";
+  text: "continue_with";
+  shape: "rectangular";
+  logo_alignment: "left";
+  width: number;
+}
+
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize: (configuration: GoogleIdentityConfiguration) => void;
+          renderButton: (parent: HTMLElement, options: GoogleIdentityButtonOptions) => void;
+        };
+      };
+    };
+  }
+}
+
+let googleIdentityScriptPromise: Promise<void> | null = null;
+let googleSignInConfigPromise: Promise<{ clientId: string; nonce: string }> | null = null;
+
+function loadGoogleIdentityScript(): Promise<void> {
+  if (window.google?.accounts.id) return Promise.resolve();
+  if (googleIdentityScriptPromise) return googleIdentityScriptPromise;
+
+  const existing = document.querySelector<HTMLScriptElement>("script[data-cognify-google-identity]");
+  const script = existing || document.createElement("script");
+  googleIdentityScriptPromise = new Promise((resolve, reject) => {
+    script.addEventListener("load", () => {
+      if (window.google?.accounts.id) resolve();
+      else {
+        script.remove();
+        googleIdentityScriptPromise = null;
+        reject(new Error("Google sign-in could not be loaded."));
+      }
+    }, { once: true });
+    script.addEventListener("error", () => {
+      script.remove();
+      googleIdentityScriptPromise = null;
+      reject(new Error("Google sign-in could not be loaded."));
+    }, { once: true });
+    if (!existing) {
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.defer = true;
+      script.dataset.cognifyGoogleIdentity = "true";
+      document.head.appendChild(script);
+    }
+  });
+  return googleIdentityScriptPromise;
+}
+
+function getGoogleSignInConfig(): Promise<{ clientId: string; nonce: string }> {
+  if (!googleSignInConfigPromise) {
+    googleSignInConfigPromise = apiRequest<{ clientId: string; nonce: string }>("/api/auth/google/gis-config")
+      .finally(() => { googleSignInConfigPromise = null; });
+  }
+  return googleSignInConfigPromise;
+}
 
 export function AuthModal() {
   const { providers, signIn, signUp, verifyEmail, resendVerification, requestPasswordReset, resetPassword, sendPhoneCode, verifyPhoneCode } = useAuth();
@@ -30,6 +101,7 @@ export function AuthModal() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const googleButtonRef = useRef<HTMLDivElement>(null);
   const [verificationToken, setVerificationToken] = useState("");
   const [resetToken, setResetToken] = useState("");
   const [needsVerification, setNeedsVerification] = useState(false);
@@ -46,6 +118,71 @@ export function AuthModal() {
       window.history.replaceState({}, "", window.location.pathname);
     }
   }, []);
+
+  useEffect(() => {
+    if (mode !== "login" || !providers.google) return;
+    const container = googleButtonRef.current;
+    if (!container) return;
+    let active = true;
+    let renderedWidth = 0;
+    let resizeObserver: ResizeObserver | null = null;
+
+    const renderButton = () => {
+      const width = Math.floor(container.getBoundingClientRect().width);
+      if (!active || !window.google?.accounts.id || width < 200 || width === renderedWidth) return;
+      renderedWidth = width;
+      container.replaceChildren();
+      window.google.accounts.id.renderButton(container, {
+        type: "standard",
+        theme: "outline",
+        size: "large",
+        text: "continue_with",
+        shape: "rectangular",
+        logo_alignment: "left",
+        width: Math.min(400, width),
+      });
+    };
+
+    const initialize = async () => {
+      const [googleConfig] = await Promise.all([getGoogleSignInConfig(), loadGoogleIdentityScript()]);
+      if (!active) return;
+      window.google?.accounts.id.initialize({
+        client_id: googleConfig.clientId,
+        nonce: googleConfig.nonce,
+        callback: (response) => {
+          if (!response.credential) {
+            window.location.assign("/?google_error=failed");
+            return;
+          }
+          void apiRequest<{ redirect?: string }>("/api/auth/google/gis-callback", {
+            method: "POST",
+            body: JSON.stringify({ credential: response.credential, nonce: googleConfig.nonce }),
+          }).then((result) => {
+            window.location.assign(result.redirect || "/");
+          }).catch(() => {
+            window.location.assign("/?google_error=failed");
+          });
+        },
+      });
+      renderButton();
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(renderButton);
+        resizeObserver.observe(container);
+      } else {
+        window.addEventListener("resize", renderButton);
+      }
+    };
+
+    void initialize().catch(() => {
+      if (active) setError("Google sign-in is unavailable right now. Please try again.");
+    });
+    return () => {
+      active = false;
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", renderButton);
+      container.replaceChildren();
+    };
+  }, [mode, providers.google]);
 
   const changeMode = (next: AuthMode) => {
     setError("");
@@ -179,9 +316,7 @@ export function AuthModal() {
             </>}
 
             {mode === "login" && <div className="auth-provider-row">
-              {providers.google && <a className="google-provider-link" href="/auth/google/start" aria-label="Sign in with Google">
-                <img className="google-provider-asset" src="/google-signin-button.png" alt="" width="360" height="80" />
-              </a>}
+              {providers.google && <div className="google-signin-host" ref={googleButtonRef} aria-label="Continue with Google" />}
               {providers.apple && <a className="provider-button" href="/auth/apple/start"><Apple size={17} />Continue with Apple</a>}
             </div>}
 
