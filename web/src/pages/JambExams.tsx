@@ -278,7 +278,7 @@ export function JambExams() {
             <div className="jamb-setup-copy">
               <span className="jamb-hero-icon"><BookOpenCheck size={20} /></span>
               <p className="eyebrow">Set up your mock</p>
-              <h2>Practise the way you’ll sit the exam.</h2>
+              <h2>Practice the way you’ll sit the exam.</h2>
               <p>Use of English is included in every mock. Choose three more subjects, then work through the question palette at your pace.</p>
             </div>
             <div className="jamb-mode-grid" role="group" aria-label="Exam length">
